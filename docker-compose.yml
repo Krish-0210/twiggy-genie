@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:17-alpine
+    # Local development only. These credentials are not secrets.
+    environment:
+      POSTGRES_USER: twiggy
+      POSTGRES_PASSWORD: twiggy
+      POSTGRES_DB: twiggy
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - twiggy-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U twiggy -d twiggy"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  twiggy-pgdata:
