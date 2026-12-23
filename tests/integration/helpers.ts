@@ -59,3 +59,20 @@ export async function makeUser(profile: Partial<TestProfile> = {}): Promise<{ to
   if (!user) throw new Error("The new eval user was not found");
   return { token, user };
 }
+
+// Response bodies are plain JSON; tests read fields from them directly.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Json = any;
+
+type RouteHandler = (request: NextRequest) => Promise<Response>;
+
+// Calls a real route handler with a request and returns the status and parsed JSON body.
+// Routes with a path id are wrapped by the test: (request) => route(request, { params: Promise.resolve({ id }) }).
+export async function callRoute(
+  handler: RouteHandler,
+  url: string,
+  options: RequestOptions = {},
+): Promise<{ status: number; json: Json }> {
+  const response = await handler(jsonRequest(url, options));
+  return { status: response.status, json: await response.json() };
+}
