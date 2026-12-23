@@ -35,3 +35,9 @@ export function etaMinutes(prepMinutes: number, distanceKm: number): number {
 export function roundKm(km: number): number {
   return Math.round(km * 10) / 10;
 }
+
+// Dishes are cooked in parallel, so the slowest dish decides. Callers never pass an empty list
+// (an empty cart has no ETA).
+export function cartEtaMinutes(prepMinutesList: number[], distanceKm: number): number {
+  return etaMinutes(Math.max(...prepMinutesList), distanceKm);
+}

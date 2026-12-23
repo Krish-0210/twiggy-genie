@@ -1,0 +1,31 @@
+import { describe, expect, test } from "vitest";
+import { ERROR_INFO, refuse, type ErrorCode } from "@/server/errors";
+
+const codes = Object.keys(ERROR_INFO) as ErrorCode[];
+
+describe("ERROR_INFO", () => {
+  test("has the 17 stage 2 codes", () => {
+    expect(codes).toHaveLength(17);
+  });
+
+  test("every code has a status of 400, 404 or 409 and a next step", () => {
+    for (const code of codes) {
+      expect([400, 404, 409]).toContain(ERROR_INFO[code].status);
+      expect(ERROR_INFO[code].nextStep.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("refuse uses the table's status and default next step", () => {
+    for (const code of codes) {
+      const error = refuse(code, "msg");
+      expect(error.status).toBe(ERROR_INFO[code].status);
+      expect(error.code).toBe(code);
+      expect(error.message).toBe("msg");
+      expect(error.nextStep).toBe(ERROR_INFO[code].nextStep);
+    }
+  });
+
+  test("refuse accepts a more specific next step", () => {
+    expect(refuse("CART_CHANGED", "msg", "do this").nextStep).toBe("do this");
+  });
+});

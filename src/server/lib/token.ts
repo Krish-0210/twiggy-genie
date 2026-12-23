@@ -15,3 +15,8 @@ export function hashToken(token: string): string {
 export function tokenExpiry(now: Date = new Date()): Date {
   return new Date(now.getTime() + TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
 }
+
+// Confirmation id for an order preview: random and unguessable (128 bits).
+export function generateConfirmationId(): string {
+  return "cnf_" + randomBytes(16).toString("base64url");
+}

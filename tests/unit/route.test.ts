@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { badRequest, tooManyAttempts } from "@/server/errors";
+import { badRequest, ERROR_INFO, refuse, tooManyAttempts, unauthorized } from "@/server/errors";
 import { handleRoute, readJsonBody } from "@/server/http/route";
 import { allergenListSchema } from "@/server/schemas/fields";
 
@@ -10,6 +10,30 @@ describe("handleRoute", () => {
     });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: { code: "BAD_REQUEST", message: "nope" } });
+  });
+
+  test("a refusal includes its default next step", async () => {
+    const response = await handleRoute(async () => {
+      throw refuse("CART_CHANGED", "x");
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: { code: "CART_CHANGED", message: "x", next_step: ERROR_INFO.CART_CHANGED.nextStep },
+    });
+  });
+
+  test("a refusal can carry a specific next step", async () => {
+    const response = await handleRoute(async () => {
+      throw refuse("DIFFERENT_RESTAURANT", "x", "custom step");
+    });
+    expect((await response.json()).error.next_step).toBe("custom step");
+  });
+
+  test("a stage 1 error has no next_step key", async () => {
+    const response = await handleRoute(async () => {
+      throw unauthorized();
+    });
+    expect(await response.json()).toEqual({ error: { code: "UNAUTHORIZED", message: "Unauthorized" } });
   });
 
   test("tooManyAttempts maps to 429 with Retry-After", async () => {

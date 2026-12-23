@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { CITY_CENTRES } from "@/server/domain/cities";
-import { etaMinutes, haversineKm, roundKm, travelMinutes } from "@/server/domain/eta";
+import { cartEtaMinutes, etaMinutes, haversineKm, roundKm, travelMinutes } from "@/server/domain/eta";
 
 describe("haversineKm", () => {
   test("the same point is 0 km", () => {
@@ -32,5 +32,11 @@ describe("roundKm", () => {
   test("rounds to 1 decimal place", () => {
     expect(roundKm(3.14159)).toBe(3.1);
     expect(roundKm(2.96)).toBe(3);
+  });
+});
+
+describe("cartEtaMinutes", () => {
+  test("the slowest dish decides", () => {
+    expect(cartEtaMinutes([10, 25, 18], 10)).toBe(55);
   });
 });

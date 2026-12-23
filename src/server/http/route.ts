@@ -8,10 +8,14 @@ export async function handleRoute(fn: () => Promise<Response>): Promise<Response
     return await fn();
   } catch (error) {
     if (error instanceof AppError) {
-      const response = NextResponse.json(
-        { error: { code: error.code, message: error.message } },
-        { status: error.status },
-      );
+      const body: { error: { code: string; message: string; next_step?: string } } = {
+        error: { code: error.code, message: error.message },
+      };
+      // Stage 1 errors have no next step, so their shape is unchanged.
+      if (error.nextStep !== undefined) {
+        body.error.next_step = error.nextStep;
+      }
+      const response = NextResponse.json(body, { status: error.status });
       if (error.retryAfterSeconds !== undefined) {
         response.headers.set("Retry-After", String(error.retryAfterSeconds));
       }
