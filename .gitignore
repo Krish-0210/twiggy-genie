@@ -4,3 +4,7 @@ node_modules/
 .env.*
 !.env.example
 *.pem
+/coverage
+/out
+*.tsbuildinfo
+next-env.d.ts
