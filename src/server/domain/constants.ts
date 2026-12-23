@@ -23,3 +23,6 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 // Money is whole rupees.
 export const DEFAULT_BUDGET = 500;
 export const MAX_BUDGET = 100000;
+
+// Orders with a total above this need an extra explicit confirmation (brief M5). Enforced in stage 2.
+export const HIGH_VALUE_THRESHOLD = 2000;
