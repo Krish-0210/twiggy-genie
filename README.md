@@ -37,7 +37,7 @@ Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app
 2. `npm install`
 3. `npm run db:up` (starts Postgres in Docker; wait until `docker compose ps` shows it as healthy)
 4. `npm run db:migrate` (creates the tables from the SQL files in `drizzle/`)
-5. Load the restaurant data: _added with the seed task._
+5. `npm run db:seed` (loads the 120 restaurants and 3,000 dishes from `data/`; safe to rerun, it updates existing rows and never deletes any)
 6. `npm run dev`, then open http://localhost:3000 (health check: http://localhost:3000/api/health)
 
 ## Environment variables
