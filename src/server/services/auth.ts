@@ -2,6 +2,7 @@
 // the agent can all call these. Never log emails, passwords or tokens here.
 import { and, eq, gt } from "drizzle-orm";
 import { getDb, type DbOrTransaction } from "@/server/db";
+import { isUniqueViolation } from "@/server/db/pg-errors";
 import { accessTokens, users, type User } from "@/server/db/schema";
 import { defaultAddressFor } from "@/server/domain/cities";
 import type { Allergen, City, Diet } from "@/server/domain/constants";
@@ -51,12 +52,6 @@ export async function issueToken(userId: string, db: DbOrTransaction = getDb()):
     .insert(accessTokens)
     .values({ userId, tokenHash: hashToken(token), expiresAt: tokenExpiry() });
   return token;
-}
-
-// Postgres error 23505 = unique violation. Drizzle puts the pg error on `cause`.
-function isUniqueViolation(error: unknown): boolean {
-  const cause = (error as { cause?: { code?: string } }).cause;
-  return cause?.code === "23505";
 }
 
 export async function signUp(input: SignUpInput): Promise<{ token: string; user: User }> {
