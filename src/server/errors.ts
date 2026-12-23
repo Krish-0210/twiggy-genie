@@ -111,6 +111,11 @@ export const ERROR_INFO = {
     status: 404,
     nextStep: "Check the order id in the order history.",
   },
+  NO_ORDERS: {
+    status: 404,
+    nextStep:
+      "This user has no orders yet. Search restaurants, add dishes to the cart, preview, then place an order.",
+  },
   CANNOT_CANCEL: {
     status: 409,
     nextStep: "The restaurant has already started this order, so it cannot be cancelled. Track the order instead.",

@@ -19,3 +19,10 @@ export const listOrdersSchema = z.strictObject({
 });
 
 export type ListOrdersInput = z.output<typeof listOrdersSchema>;
+
+// Without order_id, tracking returns the user's latest order.
+export const trackOrderSchema = z.strictObject({
+  order_id: z.uuid().optional(),
+});
+
+export type TrackOrderInput = z.output<typeof trackOrderSchema>;

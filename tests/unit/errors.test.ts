@@ -4,8 +4,8 @@ import { ERROR_INFO, refuse, type ErrorCode } from "@/server/errors";
 const codes = Object.keys(ERROR_INFO) as ErrorCode[];
 
 describe("ERROR_INFO", () => {
-  test("has the 17 stage 2 codes", () => {
-    expect(codes).toHaveLength(17);
+  test("has the 18 stage 2 codes", () => {
+    expect(codes).toHaveLength(18);
   });
 
   test("every code has a status of 400, 404 or 409 and a next step", () => {
