@@ -62,7 +62,11 @@ Added with the web UI stage.
 
 ## Testing
 
-Run the unit tests with `npm test`.
+- Unit tests: `npm test`. They need no database and no Docker.
+- Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
+- Both: `npm run test:all`.
+
+If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
 ## AI usage log
 
