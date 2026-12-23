@@ -1,7 +1,7 @@
 // Sign up, log in, log out and token lookup. No Next.js imports: routes, the MCP server and
 // the agent can all call these. Never log emails, passwords or tokens here.
 import { and, eq, gt } from "drizzle-orm";
-import { getDb } from "@/server/db";
+import { getDb, type DbOrTransaction } from "@/server/db";
 import { accessTokens, users, type User } from "@/server/db/schema";
 import { defaultAddressFor } from "@/server/domain/cities";
 import type { Allergen, City, Diet } from "@/server/domain/constants";
@@ -22,10 +22,10 @@ export type NewUser = {
   defaultBudget: number;
 };
 
-// Also used by the eval token service.
-export async function createUser(input: NewUser): Promise<User> {
+// Also used by the eval token service. Pass a transaction as db to make it part of one.
+export async function createUser(input: NewUser, db: DbOrTransaction = getDb()): Promise<User> {
   const address = defaultAddressFor(input.city);
-  const [user] = await getDb()
+  const [user] = await db
     .insert(users)
     .values({
       email: input.email,
@@ -44,10 +44,10 @@ export async function createUser(input: NewUser): Promise<User> {
   return user;
 }
 
-// Returns the raw token once. Only its hash is stored.
-export async function issueToken(userId: string): Promise<string> {
+// Returns the raw token once. Only its hash is stored. Pass a transaction as db to make it part of one.
+export async function issueToken(userId: string, db: DbOrTransaction = getDb()): Promise<string> {
   const token = generateToken();
-  await getDb()
+  await db
     .insert(accessTokens)
     .values({ userId, tokenHash: hashToken(token), expiresAt: tokenExpiry() });
   return token;

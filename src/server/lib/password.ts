@@ -33,11 +33,15 @@ export async function verifyPassword(plain: string, stored: string): Promise<boo
 
 // Log in verifies against this when the email is unknown or has no password, so both paths
 // cost one scrypt and timing cannot reveal which emails exist.
-let dummyHash: string | null = null;
+// The promise is stored (not the string), so calls that arrive together share one hash.
+// src/instrumentation.ts builds it when the server starts, so no log in pays for it.
+// It is kept on globalThis because Next.js bundles instrumentation.ts separately from the
+// route handlers, so a plain module variable would not be shared between them.
+const globalForPassword = globalThis as unknown as { twiggyDummyHash?: Promise<string> };
 
-export async function getDummyPasswordHash(): Promise<string> {
-  if (dummyHash === null) {
-    dummyHash = await hashPassword(randomBytes(16).toString("hex"));
+export function getDummyPasswordHash(): Promise<string> {
+  if (globalForPassword.twiggyDummyHash === undefined) {
+    globalForPassword.twiggyDummyHash = hashPassword(randomBytes(16).toString("hex"));
   }
-  return dummyHash;
+  return globalForPassword.twiggyDummyHash;
 }

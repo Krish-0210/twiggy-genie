@@ -4,6 +4,10 @@ import { getEnv } from "@/server/env";
 import * as schema from "./schema";
 
 export type Db = ReturnType<typeof createDb>["db"];
+// The "tx" object inside db.transaction(async (tx) => ...). It has the same query methods as Db.
+export type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+// Functions that may run inside a transaction take one of these, defaulting to getDb().
+export type DbOrTransaction = Db | DbTransaction;
 
 // Scripts and test setup use this to open their own connection.
 export function createDb(connectionString: string) {

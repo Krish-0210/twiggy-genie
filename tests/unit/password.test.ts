@@ -30,4 +30,9 @@ describe("password hashing", () => {
     expect(second).toBe(first);
     expect(await verifyPassword("anything", first)).toBe(false);
   });
+
+  test("calls that arrive together share one dummy hash", async () => {
+    const [a, b] = await Promise.all([getDummyPasswordHash(), getDummyPasswordHash()]);
+    expect(a).toBe(b);
+  });
 });
