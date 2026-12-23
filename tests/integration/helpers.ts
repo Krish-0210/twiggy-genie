@@ -4,7 +4,10 @@ import { count } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { expect } from "vitest";
 import { getDb } from "@/server/db";
-import { users } from "@/server/db/schema";
+import { users, type User } from "@/server/db/schema";
+import { evalTokenSchema } from "@/server/schemas/eval";
+import { getUserByToken } from "@/server/services/auth";
+import { createEvalUser } from "@/server/services/eval";
 
 export function uniqueEmail(): string {
   return `user-${randomUUID()}@test.local`;
@@ -43,4 +46,16 @@ export function expectNoSecrets(json: unknown): void {
 export async function countUsers(): Promise<number> {
   const [row] = await getDb().select({ n: count() }).from(users);
   return row.n;
+}
+
+type TestProfile = { diet: string; allergens: string[]; city: string; budget: number };
+
+// Creates a fresh eval user. Defaults: nonveg, no allergens, Bengaluru, budget 500.
+// The profile goes through the eval schema, so words such as "nuts" are normalised as in the API.
+export async function makeUser(profile: Partial<TestProfile> = {}): Promise<{ token: string; user: User }> {
+  const input = evalTokenSchema.parse({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500, ...profile });
+  const { token } = await createEvalUser(input);
+  const user = await getUserByToken(token);
+  if (!user) throw new Error("The new eval user was not found");
+  return { token, user };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dishRefusal, nextQuantity } from "@/server/domain/cart-rules";
+import { cartLineRefusal, dishRefusal, nextQuantity } from "@/server/domain/cart-rules";
 
 const dish = {
   id: "D0001",
@@ -94,5 +94,61 @@ describe("nextQuantity", () => {
     expect(nextQuantity("set", 5, 20)).toEqual({ ok: true, quantity: 20 });
     expect(nextQuantity("set", 5, 21).ok).toBe(false);
     expect(nextQuantity("set", 5, -1).ok).toBe(false);
+  });
+});
+
+describe("cartLineRefusal", () => {
+  // Builds the refusal with dishRefusal, as the preview and place order do.
+  function lineRefusal(
+    lineDish: Parameters<typeof dishRefusal>[0],
+    lineRestaurant: Parameters<typeof dishRefusal>[1],
+    lineUser: Parameters<typeof dishRefusal>[2],
+  ) {
+    const refusal = dishRefusal(lineDish, lineRestaurant, lineUser);
+    if (refusal === null) throw new Error("expected a refusal");
+    return cartLineRefusal(lineDish, refusal);
+  }
+
+  function expectNamesDish(result: { message: string; nextStep: string }) {
+    expect(result.message).toContain("Masala Dosa");
+    expect(result.message).toContain("D0001");
+    expect(result.nextStep).toContain("D0001");
+    expect(result.nextStep).toContain("quantity 0");
+  }
+
+  test("allergen: names the dish and the allergen", () => {
+    const result = lineRefusal({ ...dish, allergens: ["gluten"] }, restaurant, { ...user, allergens: ["gluten"] });
+    expect(result.code).toBe("DISH_CONTAINS_ALLERGEN");
+    expect(result.message).toContain("contains gluten");
+    expectNamesDish(result);
+  });
+
+  test("diet: names the dish and the diet", () => {
+    const result = lineRefusal({ ...dish, vegType: "nonveg" }, restaurant, { ...user, diet: "veg" });
+    expect(result.code).toBe("DISH_BREAKS_DIET");
+    expect(result.message).toContain("not suitable for veg diet");
+    expectNamesDish(result);
+  });
+
+  test("closed restaurant: names the dish and says the restaurant is not taking orders", () => {
+    const result = lineRefusal(dish, { ...restaurant, isOpen: false }, user);
+    expect(result.code).toBe("RESTAURANT_CLOSED");
+    expect(result.message).toContain("not taking orders");
+    expect(result.message).toContain("R001");
+    expectNamesDish(result);
+  });
+
+  test("other city: names the dish and the restaurant's city", () => {
+    const result = lineRefusal(dish, { ...restaurant, city: "Pune" }, user);
+    expect(result.code).toBe("RESTAURANT_IN_OTHER_CITY");
+    expect(result.message).toContain("is in Pune");
+    expectNamesDish(result);
+  });
+
+  test("the next step says to remove the dish with quantity 0 and preview again", () => {
+    const result = lineRefusal(dish, { ...restaurant, isOpen: false }, user);
+    expect(result.nextStep).toBe(
+      'Remove Masala Dosa (D0001) from the cart (mode "set", quantity 0), then preview again.',
+    );
   });
 });

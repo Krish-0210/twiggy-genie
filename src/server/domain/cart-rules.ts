@@ -70,3 +70,20 @@ export function nextQuantity(
   }
   return { ok: true, quantity: requested };
 }
+
+// Used by the preview and by placing an order when a dish that is already in the cart now
+// breaks a rule. The message names the dish and the reason, and the next step says to remove it.
+export function cartLineRefusal(
+  dish: { id: string; name: string },
+  refusal: Refusal,
+): { code: ErrorCode; message: string; nextStep: string } {
+  let message = refusal.message;
+  // Restaurant refusals name only the restaurant, so add which dish in the cart is affected.
+  // Dish refusals (allergen, diet) already name the dish.
+  if (refusal.code === "RESTAURANT_CLOSED" || refusal.code === "RESTAURANT_IN_OTHER_CITY") {
+    message = `${dish.name} (${dish.id}) in your cart cannot be ordered: ${refusal.message}`;
+  }
+  // Removing a dish always works, so this next step is always possible.
+  const nextStep = `Remove ${dish.name} (${dish.id}) from the cart (mode "set", quantity 0), then preview again.`;
+  return { code: refusal.code, message, nextStep };
+}
