@@ -115,10 +115,10 @@ curl -s -X POST http://localhost:3000/api/eval/token \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":600}'
 ```
 
-PowerShell (use `curl.exe`, because plain `curl` is an alias for another command):
+PowerShell (`Invoke-RestMethod` sends the JSON body unchanged in both Windows PowerShell 5.1 and PowerShell 7):
 
 ```powershell
-curl.exe -s -X POST http://localhost:3000/api/eval/token -H "Content-Type: application/json" -d '{\"diet\":\"veg\",\"allergens\":[\"peanut\"],\"city\":\"Bengaluru\",\"budget\":600}'
+Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/eval/token -ContentType "application/json" -Body '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":600}'
 ```
 
 Response:
@@ -133,7 +133,7 @@ Use the token as a bearer token on any endpoint that accepts one:
 curl -s http://localhost:3000/api/profile -H "Authorization: Bearer <token>"
 ```
 
-In PowerShell, store it first: `$token = (curl.exe -s -X POST ... | ConvertFrom-Json).token`, then use `-H "Authorization: Bearer $token"`.
+In PowerShell, store it first: `$token = (Invoke-RestMethod -Method Post -Uri ... -ContentType "application/json" -Body '...').token`, then use `curl.exe -s http://localhost:3000/api/profile -H "Authorization: Bearer $token"`.
 
 Tokens last 30 days. The same token will be the bearer token for the MCP server when it is built (planned).
 
@@ -360,7 +360,7 @@ Auth optional. `{id}` is a restaurant id such as `R041`. An unknown id gives 404
 
 Unknown parameters give a 400. A logged-in user's diet and allergens always apply. Without a token and without filters, the whole menu is returned.
 
-The response has `restaurant` (same fields as a search result, with the description marked untrusted), `dishes` (visible dishes, same dish fields as `top_dishes`, ordered by id, with ETA measured from the user's address or the city centre), `hidden` and `filtered_for` (the diet and allergens applied, or `null` when nothing was applied). `hidden` counts the dishes removed: `total` counts each hidden dish once, while a dish that breaks both the diet and an allergen adds 1 to both `diet` and `allergen`, so `diet + allergen` can be more than `total`.
+The response has `restaurant` (the restaurant fields of a search result: `id`, `name`, `city`, `cuisine`, `rating`, `price_band`, `open_hours`, `is_open`, `within_listed_hours`, `distance_km` and the untrusted `description`; it has no `eta_minutes`, `matching_dish_count` or `top_dishes`), `dishes` (visible dishes, same dish fields as `top_dishes`, ordered by id, with ETA measured from the user's address or the city centre), `hidden` and `filtered_for` (the diet and allergens applied, or `null` when nothing was applied). `hidden` counts the dishes removed: `total` counts each hidden dish once, while a dish that breaks both the diet and an allergen adds 1 to both `diet` and `allergen`, so `diet + allergen` can be more than `total`.
 
 Example (restaurant R041 has an injected description; it is returned marked untrusted and changes nothing):
 
@@ -427,4 +427,5 @@ Stage 1 (setup, database, auth, restaurant search) was built with AI coding tool
   - the search rules (same-dish filtering, city lock for logged-in users, empty-result reasons, sort order);
   - deployment on one EC2 server behind Caddy.
 - Approved the only install script allowed (esbuild).
-- Push the code to the repository myself.
+- Pushed the code to the repository myself.
+- Used Claude in a separate chat to plan the stages, write the prompts for each stage and review the results.

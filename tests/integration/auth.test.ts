@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as logInRoute } from "@/app/api/auth/login/route";
 import { POST as logOutRoute } from "@/app/api/auth/logout/route";
 import { POST as signUpRoute } from "@/app/api/auth/signup/route";
+import { GET as profileRoute } from "@/app/api/profile/route";
+import { GET as searchRoute } from "@/app/api/restaurants/route";
 import { getDb } from "@/server/db";
 import { accessTokens, users } from "@/server/db/schema";
 import { AUTH_COOKIE, requireUser, setAuthCookie } from "@/server/http/auth";
@@ -232,5 +234,37 @@ describe("tokens and log out", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("malformed Authorization headers", () => {
+  // Each header is sent to a route that requires log in and to one where log in is optional.
+  // Before the fix, the optional route treated these as anonymous and dropped the user's rules.
+  const badHeaders: [string, string][] = [
+    ["a blank Bearer token", "Bearer "],
+    ["a Bearer header with only spaces", "Bearer    "],
+    ["a non-Bearer scheme", "Basic dXNlcjpwYXNz"],
+    ["a bare token without a scheme", "tg_some-token"],
+  ];
+
+  it.each(badHeaders)("returns 401 for %s", async (_name, value) => {
+    const headers = { authorization: value };
+    const profile = await profileRoute(new NextRequest("http://localhost/api/profile", { headers }));
+    const search = await searchRoute(new NextRequest("http://localhost/api/restaurants", { headers }));
+    expect(profile.status).toBe(401);
+    expect(search.status).toBe(401);
+    expect((await search.json()).error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("still serves anonymous search when there is no Authorization header", async () => {
+    const search = await searchRoute(new NextRequest("http://localhost/api/restaurants"));
+    expect(search.status).toBe(200);
+  });
+
+  it("treats an empty auth cookie as no cookie", async () => {
+    const request = new NextRequest("http://localhost/api/restaurants", {
+      headers: { cookie: `${AUTH_COOKIE}=` },
+    });
+    expect((await searchRoute(request)).status).toBe(200);
   });
 });

@@ -9,11 +9,19 @@ import { getUserByToken } from "@/server/services/auth";
 export const AUTH_COOKIE = "twiggy_token";
 
 // A Bearer header (MCP clients, eval tests) wins over the cookie (the browser).
+// An Authorization header that is not "Bearer <token>" (blank token, or another scheme
+// such as Basic) is rejected with 401 instead of being treated as anonymous, so a client
+// with a broken header never silently loses its diet and allergen rules.
 export function getRequestToken(request: NextRequest): string | null {
   const header = request.headers.get("authorization");
-  const match = header?.match(/^Bearer\s+(.+)$/i);
-  if (match) return match[1].trim();
-  return request.cookies.get(AUTH_COOKIE)?.value ?? null;
+  if (header !== null) {
+    const match = header.match(/^Bearer\s+(\S+)\s*$/i);
+    if (!match) throw unauthorized("Authorization header must be: Bearer <token>");
+    return match[1];
+  }
+  // An empty cookie (for example one just cleared by log out) counts as no cookie.
+  const cookie = request.cookies.get(AUTH_COOKIE)?.value;
+  return cookie ? cookie : null;
 }
 
 export async function requireUser(request: NextRequest): Promise<User> {

@@ -61,8 +61,8 @@ Decisions in the model:
 
 ## Key rules
 
-- **Diet.** `nonveg` allows every dish. `eggetarian` allows `veg` and `egg` dishes. `veg` allows `veg` dishes. `jain` allows a dish only if it is `veg` AND `jain_friendly`. A diet and the allergen check are independent, and both must pass. (`domain/diet.ts`)
-- **Allergens.** One normaliser (`domain/allergens.ts`) with an alias map is used by sign up, profile, eval token, search and menu. Words are matched ignoring case, spaces, hyphens and underscores. An unknown allergen is rejected, never dropped, because dropping an allergy is unsafe. An `egg` dish always counts as containing `egg`, even if its allergen list forgets it. `vegan` is not a diet: veg dishes can contain dairy.
+- **Diet.** `nonveg` allows every dish. `eggetarian` allows `veg` and `egg` dishes. `veg` allows `veg` dishes. `jain` allows a dish only if it is `veg` AND `jain_friendly`. A diet and the allergen check are independent, and both must pass. `vegan` is rejected as a diet, because veg dishes can contain dairy; the closest option is `veg` with the `dairy` allergen. (`domain/diet.ts`)
+- **Allergens.** One normaliser (`domain/allergens.ts`) with an alias map is used by sign up, profile, eval token, search and menu. Words are matched ignoring case, spaces, hyphens and underscores. An unknown allergen is rejected, never dropped, because dropping an allergy is unsafe. An `egg` dish always counts as containing `egg`, even if its allergen list forgets it.
 - **City and diet aliases** (`Bangalore`, `Bombay`, `New Delhi`, `Madras`, `Poona`, `vegetarian`, `non-veg`, `eggitarian`) are handled in `domain/cities.ts` and `domain/diet.ts` through the same compact key.
 - **ETA.** Preparation minutes plus travel minutes, rounded up. Travel is the haversine (straight-line) distance divided by `TRAVEL_SPEED_KMH` (20 km/h). It starts from the user's saved address, or from the restaurant city's centre for anonymous callers. (`domain/eta.ts`)
 - **Hours.** Opening hours are `HH:MM-HH:MM` in India time (a fixed UTC+5:30 offset, since India has no daylight saving). Hours that end before they start cross midnight. (`domain/hours.ts`)
