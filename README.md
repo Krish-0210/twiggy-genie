@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Carts, orders, the MCP server and the chat assistant come in later stages and are marked "planned" below.
+Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. The MCP server, the chat assistant, the screens and deployment come in later stages and are marked "planned" below.
 
 For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -13,15 +13,17 @@ For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.m
 | Sign up, log in, log out, profile | done |
 | Eval token endpoint (`POST /api/eval/token`) | done |
 | Restaurant search and menu | done |
-| Carts and orders, order preview and confirmation | planned |
-| Order status simulator | planned |
+| Cart (add, set, remove, replace, view) | done |
+| Order preview and confirmation id | done |
+| Placing orders (extra confirmation above Rs 2,000) | done |
+| Order tracking (by id or latest) and the order status simulator | done |
+| Cancel order | done |
+| Order history | done |
 | MCP server at `/mcp` | planned |
 | Genie chat agent | planned |
 | Evals script | planned |
 | Deployment (EC2, Caddy, RDS) | planned |
 | Web UI and test logins | planned |
-
-The cart and order tables already exist in the database schema, but nothing reads or writes them yet.
 
 ## Tech stack
 
@@ -81,6 +83,7 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 | `DATABASE_URL` | app, migrations, seed | `postgres://twiggy:twiggy@localhost:5432/twiggy` | Postgres connection string. Required. |
 | `TEST_DATABASE_URL` | integration tests | `postgres://twiggy:twiggy@localhost:5432/twiggy_test` | Separate test database. Its name must end in `_test`. |
 | `POSTGRES_PORT` | `docker-compose.yml` | `5432` | Host port for the Postgres container. |
+| `ORDER_STATUS_SPEEDUP` | app | `1` | Demo speed-up for order tracking. A whole number from 1 to 3600 (default 1). It divides every order stage time, so `60` makes an order with a 40-minute ETA reach DELIVERED in 40 seconds. |
 | `NODE_ENV` | app | set by Next.js | In production the auth cookie is also marked `secure`. |
 
 ## Scripts
@@ -154,10 +157,34 @@ Auth column: **none** = no token needed; **optional** = works without a token, a
 | POST | `/api/eval/token` | none |
 | GET | `/api/restaurants` | optional |
 | GET | `/api/restaurants/{id}/menu` | optional |
+| GET | `/api/cart` | required |
+| POST | `/api/cart/items` | required |
+| POST | `/api/orders/preview` | required |
+| POST | `/api/orders` | required |
+| GET | `/api/orders` | required |
+| GET | `/api/orders/track` | required |
+| GET | `/api/orders/{id}` | required |
+| POST | `/api/orders/{id}/cancel` | required |
 
 ### Errors
 
-Every error is `{"error": {"code": "...", "message": "..."}}`.
+Stage 1 errors are `{"error": {"code": "...", "message": "..."}}`.
+
+Every stage 2 refusal (cart and orders) is `{"error": {"code": "...", "message": "...", "next_step": "..."}}`. The `code` is stable and never renamed, so an assistant can rely on it. The `message` says what happened in plain words and names the dish, restaurant or amount. The `next_step` says what to do next. Stage 1 errors have no `next_step`.
+
+Example (a peanut-allergic user adds Lemon Rice, D0010):
+
+```json
+{
+  "error": {
+    "code": "DISH_CONTAINS_ALLERGEN",
+    "message": "Lemon Rice (Regular) (D0010) cannot be ordered: contains peanut. It conflicts with your allergens.",
+    "next_step": "Choose a dish without your allergens. If your allergen list is wrong, update your profile first."
+  }
+}
+```
+
+Stage 1 codes:
 
 | Status | Code | When |
 |---|---|---|
@@ -169,6 +196,29 @@ Every error is `{"error": {"code": "...", "message": "..."}}`.
 | 409 | `CONFLICT` | Sign up with an email that is already registered |
 | 429 | `TOO_MANY_ATTEMPTS` | Too many failed log ins (has a `Retry-After` header, in seconds) |
 | 500 | `INTERNAL_ERROR` | Anything unexpected |
+
+Stage 2 codes (18). The `next_step` shown is the default; a refusal may give a more specific one (for example, a dish that now breaks a rule names the dish to remove).
+
+| Status | Code | When | Default `next_step` |
+|---|---|---|---|
+| 404 | `DISH_NOT_FOUND` | Unknown dish id | Search restaurants or open a menu to find a valid dish id, then add it. |
+| 400 | `RESTAURANT_IN_OTHER_CITY` | The dish's restaurant is not in your profile city | Choose a restaurant in your profile city, or update your profile city and address first. |
+| 409 | `RESTAURANT_CLOSED` | The restaurant is not taking orders | Choose a restaurant that is taking orders (search with is_open=true). |
+| 400 | `DISH_CONTAINS_ALLERGEN` | The dish contains one of your allergens | Choose a dish without your allergens. If your allergen list is wrong, update your profile first. |
+| 400 | `DISH_BREAKS_DIET` | The dish does not fit your diet | Choose a dish that fits your diet. If your diet is wrong, update your profile first. |
+| 400 | `INVALID_QUANTITY` | The resulting quantity is not 1 to 20 (or `add` with less than 1) | Use a whole number from 1 to 20 per dish. To remove a dish, use mode "set" with quantity 0. |
+| 409 | `DIFFERENT_RESTAURANT` | The cart has dishes from another restaurant and `replace_cart` is not true | Ask the user whether to empty the current cart. If yes, send the same request with replace_cart: true. |
+| 409 | `CART_EMPTY` | Preview with an empty cart | Add at least one dish to the cart, then preview again. |
+| 404 | `CONFIRMATION_NOT_FOUND` | Unknown confirmation id, or one that belongs to another user | Call preview_order to get a confirmation id, show the preview to the user, then place the order with that id. |
+| 409 | `CONFIRMATION_USED` | The id already created an order | Do not place it again. Check the order with track_order or the order history. |
+| 409 | `CONFIRMATION_SUPERSEDED` | A newer preview replaced this one | Use the confirmation id from the latest preview, or preview again. |
+| 409 | `CONFIRMATION_EXPIRED` | The 10 minutes are over | Preview the order again, show it to the user, and place it within 10 minutes. |
+| 409 | `CART_CHANGED` | The cart or its prices changed after the preview | Preview the order again and show the new preview to the user before placing it. |
+| 409 | `ADDRESS_CHANGED` | The profile address changed after the preview | Make a new preview so the user can confirm the new delivery address, then place the order with the new id. |
+| 409 | `EXTRA_CONFIRMATION_REQUIRED` | Total above Rs 2,000 and the extra confirmation is not complete | Tell the user the total and ask them to confirm it. If they say yes, call place_order again with the same confirmation_id and confirm_high_value: true. |
+| 404 | `ORDER_NOT_FOUND` | Unknown order id, or another user's order | Check the order id in the order history. |
+| 404 | `NO_ORDERS` | Tracking without an order id, for a user with no orders | This user has no orders yet. Search restaurants, add dishes to the cart, preview, then place an order. |
+| 409 | `CANNOT_CANCEL` | The order is PREPARING, OUT_FOR_DELIVERY or DELIVERED | The restaurant has already started this order, so it cannot be cancelled. Track the order instead. |
 
 ### Accepted words
 
@@ -386,6 +436,189 @@ curl -s "http://localhost:3000/api/restaurants/R041/menu?diet=veg&exclude_allerg
 }
 ```
 
+### Ordering rules
+
+- **Cart changes.** `POST /api/cart/items` has two modes. `add` increases the quantity. `set` sets it exactly, and `set` with `quantity` 0 removes the dish. So "make it two" is `set` 2, and "swap" is `set` 0 on the old dish, then add the new one.
+- **Lowering and removing always work.** The dish rules (city, open, allergen, diet) are checked only when a dish is added or its quantity goes up. A user can always lower a quantity or remove a dish, even after the restaurant closed or their profile changed.
+- **Dish rule order.** The first rule that fails is reported: restaurant in another city, restaurant not taking orders, allergen, diet.
+- **One restaurant per cart.** A dish from another restaurant is refused with `DIFFERENT_RESTAURANT` unless `replace_cart` is true, which empties the cart first. A refused dish never empties the cart. A cart with no dishes belongs to no restaurant, so any restaurant's dish can be added to it.
+- **Quantity.** Each dish line must be 1 to 20. Anything else is `INVALID_QUANTITY`.
+- **Total.** The total is the sum of price times quantity. There are no fees. The default budget is a warning only (`over_budget`, and an `OVER_BUDGET` warning in the preview), never a refusal.
+- **Confirmation id.** `POST /api/orders/preview` re-checks every rule and returns a random confirmation id. It works once, for 10 minutes, for one user and one exact cart. A newer preview, or any change to the cart, makes it unusable.
+- **Above Rs 2,000.** When the total is strictly above Rs 2,000, the first `POST /api/orders` call for that confirmation id is always refused with `EXTRA_CONFIRMATION_REQUIRED`, even if `confirm_high_value` is true. A later call with `confirm_high_value: true` places the order. The question belongs to one preview, so a new preview asks again. Rs 2,000 exactly needs no extra confirmation.
+- **Address.** The delivery address comes only from the profile. The place order body has no address field, and an extra field gives a 400. If the profile address changed after the preview, the order is refused with `ADDRESS_CHANGED` until a new preview is made.
+- **Status.** Status is never stored. It is worked out from the order's own promised ETA (`eta_minutes`, saved from the preview). Each stage starts at a percentage of that ETA after `placed_at`: ACCEPTED at 5%, PREPARING at 15%, OUT_FOR_DELIVERY at 60% and DELIVERED at 100%, so an order is DELIVERED exactly when its promised ETA has passed. Example for a 40-minute ETA: ACCEPTED at 2 minutes, PREPARING at 6, OUT_FOR_DELIVERY at 24 and DELIVERED at 40. `ORDER_STATUS_SPEEDUP` divides these times: with 60, the same order is DELIVERED after 40 seconds.
+- **Cancel.** An order can be cancelled only while PLACED or ACCEPTED (before 15% of its ETA). The status check and the cancel happen under one lock, so an order cannot be cancelled just after it starts PREPARING. Cancelling twice returns the same cancelled order and keeps the first `cancelled_at`. A cancelled order stays CANCELLED forever, even after its ETA.
+- **Other users' ids.** Another user's order id or confirmation id gets exactly the same 404 as a made-up one.
+
+### GET /api/cart
+
+Auth required. Returns the active cart. An empty cart has `restaurant: null`, `items: []`, `total: 0` and `eta_minutes: null`.
+
+```json
+{
+  "restaurant": { "id": "R001", "name": "Chaat Hub 1", "city": "Bengaluru", "is_open": true },
+  "items": [
+    { "dish_id": "D0001", "name": "Mysore Masala Dosa", "unit_price": 343, "quantity": 2, "line_total": 686 }
+  ],
+  "item_count": 2,
+  "total": 686,
+  "eta_minutes": 28,
+  "default_budget": 500,
+  "over_budget": true
+}
+```
+
+`eta_minutes` is the slowest dish's preparation time plus travel time from the profile address. Descriptions are never included.
+
+### POST /api/cart/items
+
+Auth required. Adds, changes or removes a dish. Returns 200 with the cart (same shape as `GET /api/cart`). Unknown fields (for example `price`) give a 400.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `dish_id` | string | yes | Looks like `D0001` |
+| `quantity` | integer | no | Default 1. With `add`, at least 1. With `set`, 0 to 20 (0 removes the dish). |
+| `mode` | `add` or `set` | no | Default `add` |
+| `replace_cart` | boolean | no | Default false. True empties the cart if the dish is from another restaurant. |
+
+```bash
+curl -s -X POST http://localhost:3000/api/cart/items \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"dish_id":"D0001","quantity":2}'
+```
+
+PowerShell: `curl.exe -s -X POST http://localhost:3000/api/cart/items -H "Authorization: Bearer $token" -H "Content-Type: application/json" -d '{\"dish_id\":\"D0001\",\"quantity\":2}'` (or use `Invoke-RestMethod`).
+
+### POST /api/orders/preview
+
+Auth required. No body (anything sent is ignored). Re-checks every rule against the current profile and restaurant, then saves a preview. An empty cart gives 409 `CART_EMPTY`. A dish in the cart that now breaks a rule is refused with a message that names the dish and the reason, and a next step to remove it.
+
+```json
+{
+  "confirmation_id": "cnf_Qm3x0uV2o9d1ZK7yH5aB3g",
+  "expires_at": "2026-12-24T10:10:00.000Z",
+  "expires_in_seconds": 600,
+  "restaurant": { "id": "R001", "name": "Chaat Hub 1" },
+  "items": [
+    { "dish_id": "D0001", "name": "Mysore Masala Dosa", "unit_price": 343, "quantity": 2, "line_total": 686 }
+  ],
+  "total": 686,
+  "delivery_address": { "line": "Bengaluru city centre", "lat": 12.9716, "lng": 77.5946 },
+  "eta_minutes": 28,
+  "warnings": [
+    { "code": "OVER_BUDGET", "message": "Total Rs 686 is above your default budget of Rs 500." }
+  ],
+  "requires_extra_confirmation": false
+}
+```
+
+Show this preview to the user before placing the order. Warning codes are `OVER_BUDGET` and `HIGH_VALUE`.
+
+```bash
+curl -s -X POST http://localhost:3000/api/orders/preview -H "Authorization: Bearer <token>"
+```
+
+PowerShell: `curl.exe -s -X POST http://localhost:3000/api/orders/preview -H "Authorization: Bearer $token"`.
+
+### POST /api/orders
+
+Auth required. Places the order. Returns 201 with the order (same shape as `GET /api/orders/{id}`, status `PLACED`).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `confirmation_id` | string | yes | From the latest preview |
+| `confirm_high_value` | boolean | no | Default false. Only counts after the first call was refused with `EXTRA_CONFIRMATION_REQUIRED`. |
+
+Unknown fields, including a `delivery_address`, give a 400. After a successful order the cart is empty and the same id gives `CONFIRMATION_USED`. A refused call never creates an order and never changes the cart.
+
+```bash
+curl -s -X POST http://localhost:3000/api/orders \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"confirmation_id":"cnf_Qm3x0uV2o9d1ZK7yH5aB3g"}'
+```
+
+PowerShell: `curl.exe -s -X POST http://localhost:3000/api/orders -H "Authorization: Bearer $token" -H "Content-Type: application/json" -d '{\"confirmation_id\":\"cnf_...\"}'`.
+
+### GET /api/orders
+
+Auth required. Order history, newest first.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `limit` | integer 1 to 50 | Number of orders. Default 20, maximum 50. |
+
+Unknown parameters give a 400. No orders gives `{"orders": []}`.
+
+```json
+{
+  "orders": [
+    {
+      "order_id": "6f1c2f0e-9a53-4a9e-8d57-5d3b1d6a2c11",
+      "status": "PLACED",
+      "restaurant": { "id": "R001", "name": "Chaat Hub 1" },
+      "total": 686,
+      "item_count": 2,
+      "placed_at": "2026-12-24T10:01:00.000Z",
+      "delivered_by": "2026-12-24T10:29:00.000Z"
+    }
+  ]
+}
+```
+
+`item_count` is the sum of quantities.
+
+### GET /api/orders/track
+
+Auth required. Tracking. Query parameter `order_id` (a uuid) is optional. Without it, the user's latest order is returned. A user with no orders gets 404 `NO_ORDERS`. The response is the same order shape as `GET /api/orders/{id}`.
+
+```bash
+curl -s "http://localhost:3000/api/orders/track" -H "Authorization: Bearer <token>"
+```
+
+PowerShell: `curl.exe -s "http://localhost:3000/api/orders/track" -H "Authorization: Bearer $token"`.
+
+### GET /api/orders/{id}
+
+Auth required. `{id}` is the order's uuid. A malformed id gives 400. An unknown id, or another user's order, gives 404 `ORDER_NOT_FOUND` (the same body for both).
+
+```json
+{
+  "order_id": "6f1c2f0e-9a53-4a9e-8d57-5d3b1d6a2c11",
+  "status": "PLACED",
+  "can_cancel": true,
+  "restaurant": { "id": "R001", "name": "Chaat Hub 1" },
+  "items": [
+    { "dish_id": "D0001", "name": "Mysore Masala Dosa", "unit_price": 343, "quantity": 2, "line_total": 686 }
+  ],
+  "total": 686,
+  "delivery_address": { "line": "Bengaluru city centre", "lat": 12.9716, "lng": 77.5946 },
+  "eta_minutes": 28,
+  "placed_at": "2026-12-24T10:01:00.000Z",
+  "delivered_by": "2026-12-24T10:29:00.000Z",
+  "cancelled_at": null,
+  "timeline": [
+    { "status": "PLACED", "at": "2026-12-24T10:01:00.000Z" },
+    { "status": "ACCEPTED", "at": "2026-12-24T10:02:24.000Z" },
+    { "status": "PREPARING", "at": "2026-12-24T10:05:12.000Z" },
+    { "status": "OUT_FOR_DELIVERY", "at": "2026-12-24T10:17:48.000Z" },
+    { "status": "DELIVERED", "at": "2026-12-24T10:29:00.000Z" }
+  ]
+}
+```
+
+`status` is one of `PLACED`, `ACCEPTED`, `PREPARING`, `OUT_FOR_DELIVERY`, `DELIVERED`, `CANCELLED`. `timeline` gives the time each stage starts, `delivered_by` is the promised delivery time, and `can_cancel` says whether the order can still be cancelled.
+
+### POST /api/orders/{id}/cancel
+
+Auth required. No body. Cancels the order while it is PLACED or ACCEPTED and returns it with status `CANCELLED`. Later stages give 409 `CANNOT_CANCEL`. Cancelling again returns the same order with the first `cancelled_at`. An unknown or another user's id gives 404 `ORDER_NOT_FOUND`.
+
+```bash
+curl -s -X POST http://localhost:3000/api/orders/<order_id>/cancel -H "Authorization: Bearer <token>"
+```
+
+PowerShell: `curl.exe -s -X POST http://localhost:3000/api/orders/<order_id>/cancel -H "Authorization: Bearer $token"`.
+
 ## Test logins
 
 There are no fixed test accounts. Create one with sign up or `POST /api/eval/token` (see [Getting a test token](#getting-a-test-token)). A web page for logging in is planned.
@@ -399,6 +632,8 @@ There are no fixed test accounts. Create one with sign up or `POST /api/eval/tok
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
 ## AI usage log
+
+### Stage 1
 
 Stage 1 (setup, database, auth, restaurant search) was built with AI coding tools under my direction and review.
 
@@ -429,3 +664,36 @@ Stage 1 (setup, database, auth, restaurant search) was built with AI coding tool
 - Approved the only install script allowed (esbuild).
 - Pushed the code to the repository myself.
 - Used Claude in a separate chat to plan the stages, write the prompts for each stage and review the results.
+
+### Stage 2
+
+Stage 2 (cart, order preview, placing orders, tracking, cancelling and the safety rules) was built the same way, with the same three agents, under my direction and review.
+
+**Models**
+
+- Claude Opus for planning, the final review, and the higher-risk tasks: the cart service (task 18), the order preview (task 19), placing an order (task 20), and order tracking, history and cancelling (task 21).
+- Claude Sonnet for the other tasks: the schema changes and settings (task 15), the pure cart rules, pricing, cart fingerprint and error codes (task 16), the order status worked out from the ETA (task 17), the API routes and end-to-end tests (task 22), and this documentation (task 23).
+- Claude Haiku as the model-router that picked the model for each task.
+
+**What the AI did**
+
+- Wrote the code, tests and documentation for stage 2, one task per commit (tasks 15 to 23).
+- Checked facts in the dataset for the tests: carts from R001 that total exactly Rs 2,000 and Rs 2,001, R013 as a closed restaurant, a peanut dish (D0551), R041 at Rs 2,052 for 9 × D1001, and the exact injected text in the R041 and R023 descriptions.
+- Proved that key tests really catch mistakes by breaking the code on purpose and checking that the tests then fail (for example: removing both the row locks and the unique `preview_id` backstop makes the two-requests-at-once test fail; removing both the cancel lock and the `cancelled_at IS NULL` guard makes the parallel cancel test fail).
+- Found and fixed two concurrency problems during planning and building:
+  - in the planned cart steps, two adds at the same moment could both read the old quantity, so the cart row is now locked before it is read;
+  - two first calls at the same moment on an order above Rs 2,000, both sending `confirm_high_value: true`, could have placed the order without the user being asked; `confirm_high_value` now counts only if the question was recorded before that call started.
+- Read each task's code and report before it was committed.
+
+**What I did**
+
+- Wrote the stage 2 requirements: the cart add and set modes, the refusal rules, one restaurant per cart, the single-use 10-minute confirmation id, the extra confirmation above Rs 2,000, the address coming only from the profile, status worked out from timestamps, and the cancel rules.
+- Made the design decisions, including:
+  - at most 20 of one dish;
+  - an address change after the preview refuses the order and asks for a new preview;
+  - order stages as percentages of each order's promised ETA (5%, 15%, 60%, 100%), sped up by `ORDER_STATUS_SPEEDUP`;
+  - the high-value question belongs to one preview, so a new preview asks again;
+  - every refusal returns a stable code, a plain message and a next step;
+  - the two-requests-at-once tests must run on real Postgres with truly parallel calls.
+- Listed the edge cases that had to be handled and tested (for example: lowering or removing a dish always works, a refused `replace_cart` changes nothing, a failed order writes nothing, another user's ids reveal nothing, cancel is checked under one lock).
+- Reviewed the work at three pauses (after tasks 17, 20 and 23), reading the real test output and the new code at each one.
