@@ -86,6 +86,33 @@ describe("database constraints", () => {
     await expectPgError(db.insert(orders).values(order), "23505");
   });
 
+  it("gives new carts and previews the stage 2 defaults", async () => {
+    const db = getDb();
+    const user = await createTestUser();
+    const [cart] = await db.insert(carts).values({ userId: user.id, restaurantId: "R001" }).returning();
+    expect(cart.version).toBe(0);
+    const [preview] = await db
+      .insert(orderPreviews)
+      .values({
+        id: `cnf_test_${randomUUID()}`,
+        userId: user.id,
+        cartId: cart.id,
+        restaurantId: "R001",
+        items: [],
+        cartHash: "x",
+        subtotal: 0,
+        deliveryFee: 0,
+        total: 0,
+        etaMinutes: 30,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      })
+      .returning();
+    expect(preview.cartVersion).toBe(0);
+    expect(preview.supersededAt).toBeNull();
+    expect(preview.highValueAskedAt).toBeNull();
+    expect(preview.deliveryAddressLine).toBeNull();
+  });
+
   it("rejects a negative order total", async () => {
     const user = await createTestUser();
     await expectPgError(

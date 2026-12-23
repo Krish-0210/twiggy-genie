@@ -17,6 +17,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { DIETS, VEG_TYPES, type Allergen, type City } from "@/server/domain/constants";
+import type { CartLineSnapshot } from "@/server/domain/pricing";
 
 export const dietEnum = pgEnum("diet", DIETS);
 export const vegTypeEnum = pgEnum("veg_type", VEG_TYPES);
@@ -123,6 +124,9 @@ export const carts = pgTable(
       .notNull()
       .references(() => restaurants.id),
     status: cartStatusEnum("status").notNull().default("active"),
+    // Increased by 1 in the same transaction as every change to the cart's items.
+    // A preview remembers the version it saw.
+    version: integer("version").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -153,7 +157,7 @@ export const cartItems = pgTable(
 export const orderPreviews = pgTable(
   "order_previews",
   {
-    // The confirmation id. Generated and enforced in stage 2.
+    // The confirmation id: cnf_ + 16 random bytes (base64url).
     id: text("id").primaryKey(),
     userId: uuid("user_id")
       .notNull()
@@ -165,15 +169,28 @@ export const orderPreviews = pgTable(
       .notNull()
       .references(() => restaurants.id),
     // Snapshot of the cart lines at preview time.
-    items: jsonb("items").notNull(),
+    items: jsonb("items").$type<CartLineSnapshot[]>().notNull(),
     // SHA-256 of the canonical cart contents, so stage 2 can detect a cart that changed after the preview.
     cartHash: text("cart_hash").notNull(),
+    // The cart version this preview was made for.
+    cartVersion: integer("cart_version").notNull().default(0),
     subtotal: integer("subtotal").notNull(),
     deliveryFee: integer("delivery_fee").notNull(),
     total: integer("total").notNull(),
+    // The promised ETA shown in the preview, copied to the order. Order stages are percentages of it.
     etaMinutes: integer("eta_minutes").notNull(),
     // Whether the user gave the extra confirmation needed when total > HIGH_VALUE_THRESHOLD.
     highValueConfirmed: boolean("high_value_confirmed").notNull().default(false),
+    // Set when a newer preview is made; a superseded id can never place an order.
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
+    // Set by the first place call when the total is above Rs 2,000; only a later call with
+    // confirm_high_value can then succeed.
+    highValueAskedAt: timestamp("high_value_asked_at", { withTimezone: true }),
+    // The profile address shown in the preview. Nullable only because rows created before this
+    // migration have none; the service always sets them.
+    deliveryAddressLine: text("delivery_address_line"),
+    deliveryLat: doublePrecision("delivery_lat"),
+    deliveryLng: doublePrecision("delivery_lng"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     usedAt: timestamp("used_at", { withTimezone: true }),
@@ -207,6 +224,7 @@ export const orders = pgTable(
     subtotal: integer("subtotal").notNull(),
     deliveryFee: integer("delivery_fee").notNull(),
     total: integer("total").notNull(),
+    // The promised ETA shown in the preview, copied to the order. Order stages are percentages of it.
     etaMinutes: integer("eta_minutes").notNull(),
     // Snapshot of the delivery address at order time.
     deliveryAddressLine: text("delivery_address_line").notNull(),
@@ -248,3 +266,8 @@ export const orderItems = pgTable(
 export type User = typeof users.$inferSelect;
 export type Restaurant = typeof restaurants.$inferSelect;
 export type Dish = typeof dishes.$inferSelect;
+export type Cart = typeof carts.$inferSelect;
+export type CartItem = typeof cartItems.$inferSelect;
+export type OrderPreview = typeof orderPreviews.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;

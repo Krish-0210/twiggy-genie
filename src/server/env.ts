@@ -3,6 +3,9 @@ import { z } from "zod";
 const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  // Demo speed-up for the order status simulator. It divides every stage time: 60 makes a
+  // 40-minute ETA deliver in 40 seconds. A whole number keeps the stage comparison exact.
+  ORDER_STATUS_SPEEDUP: z.coerce.number().int().min(1).max(3600).default(1),
 });
 
 export type Env = z.infer<typeof envSchema>;

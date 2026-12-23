@@ -24,5 +24,11 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const DEFAULT_BUDGET = 500;
 export const MAX_BUDGET = 100000;
 
-// Orders with a total above this need an extra explicit confirmation (brief M5). Enforced in stage 2.
+// Orders with a total above this (strictly greater) need an extra confirmation. Rs 2,000 exactly does not.
 export const HIGH_VALUE_THRESHOLD = 2000;
+
+// A cart line must be 1 to 20; anything else is refused as unreasonable.
+export const MAX_QUANTITY_PER_DISH = 20;
+
+// A confirmation id from preview works for 10 minutes, once.
+export const CONFIRMATION_TTL_MINUTES = 10;
