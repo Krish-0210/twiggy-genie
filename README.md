@@ -243,7 +243,7 @@ Web UI (not tested): `npx @modelcontextprotocol/inspector@2.20.0`, then choose t
 
 #### Claude Code
 
-Tested: not yet; the user tests it at the final review.
+Tested: yes (2026-12-24), on Windows PowerShell against `npm start`: a normal order, cancelling, the peanut allergen trap, refusing to skip the preview, and the double confirmation above Rs 2,000.
 
 The generic command (`--transport http` comes before the name and URL, and `--header` after the URL):
 
