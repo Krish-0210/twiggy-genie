@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. The MCP server, the chat assistant, the screens and deployment come in later stages and are marked "planned" below.
+Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). The chat assistant, the screens and deployment come in later stages and are marked "planned" below.
 
 For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -19,7 +19,8 @@ For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.m
 | Order tracking (by id or latest) and the order status simulator | done |
 | Cancel order | done |
 | Order history | done |
-| MCP server at `/mcp` | planned |
+| MCP server at `/mcp` (8 tools, bearer auth, Origin check, stateless) | done |
+| MCP clients | MCP Inspector: tested. The other clients and their test status are listed in [Connect an MCP client](#connect-an-mcp-client). |
 | Genie chat agent | planned |
 | Evals script | planned |
 | Deployment (EC2, Caddy, RDS) | planned |
@@ -84,6 +85,7 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 | `TEST_DATABASE_URL` | integration tests | `postgres://twiggy:twiggy@localhost:5432/twiggy_test` | Separate test database. Its name must end in `_test`. |
 | `POSTGRES_PORT` | `docker-compose.yml` | `5432` | Host port for the Postgres container. |
 | `ORDER_STATUS_SPEEDUP` | app | `1` | Demo speed-up for order tracking. A whole number from 1 to 3600 (default 1). It divides every order stage time, so `60` makes an order with a 40-minute ETA reach DELIVERED in 40 seconds. |
+| `MCP_ALLOWED_ORIGIN_HOSTNAMES` | app (`/mcp`) | `localhost,127.0.0.1,[::1]` | Hostnames a browser `Origin` header may have on `/mcp`: a comma-separated list of bare hostnames (no scheme, port or path; IPv6 in brackets). It is validated whenever the env is read. A request with no `Origin` header always connects. At deployment, add the live domain here (for example `localhost,127.0.0.1,[::1],twiggy.example.com`) and restart; no code change is needed. |
 | `NODE_ENV` | app | set by Next.js | In production the auth cookie is also marked `secure`. |
 
 ## Scripts
@@ -98,7 +100,8 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 | `npm test` | Unit tests (no database needed) |
 | `npm run test:watch` | Unit tests in watch mode |
 | `npm run test:integration` | Integration tests (need Postgres) |
-| `npm run test:all` | Unit tests, then integration tests |
+| `npm run test:mcp` | MCP tests: builds the app, starts `next start` on a free port against `twiggy_test`, runs the tests with the official MCP client, then stops the server (need Postgres) |
+| `npm run test:all` | Unit tests, then integration tests, then MCP tests |
 | `npm run db:up` | Start Postgres in Docker |
 | `npm run db:down` | Stop the Docker containers (data is kept) |
 | `npm run db:generate` | Generate a SQL migration from schema changes |
@@ -127,7 +130,7 @@ Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/eval/token -Conten
 Response:
 
 ```json
-{"token":"tg_wrhoaFJWCBqsGyUDP-RmFW-YV_68hu9yZs7d4X3lpDA"}
+{"token":"tg_<43 random characters>"}
 ```
 
 Use the token as a bearer token on any endpoint that accepts one:
@@ -138,7 +141,189 @@ curl -s http://localhost:3000/api/profile -H "Authorization: Bearer <token>"
 
 In PowerShell, store it first: `$token = (Invoke-RestMethod -Method Post -Uri ... -ContentType "application/json" -Body '...').token`, then use `curl.exe -s http://localhost:3000/api/profile -H "Authorization: Bearer $token"`.
 
-Tokens last 30 days. The same token will be the bearer token for the MCP server when it is built (planned).
+Token lifetime and kinds:
+
+- Eval tokens, sign up tokens and log in tokens are the same kind of token. Each lasts 30 days from when it was issued, with no renewal, and expiry is checked on every request. Log out deletes the token on the server at once.
+- Each `POST /api/eval/token` call creates a new user and returns a new token.
+- A signed-up user gets the token from the `token` field of the sign up or log in response.
+- The same token is the MCP bearer token: send it as `Authorization: Bearer <token>` to `/mcp` (see [MCP server](#mcp-server)).
+
+## MCP server
+
+The MCP server lets an assistant use Twiggy for the user of a bearer token. It is served by the same Next.js app.
+
+- **Endpoint:** `http://localhost:3000/mcp`, Streamable HTTP, POST only. GET and DELETE get 405, because there are no streams or sessions.
+- **Protocol:** revision 2026-07-28. Older clients that start with `initialize` (2025 revisions) are served too, statelessly. Both kinds of client are tested with the official client: one pinned to 2026-07-28 and one that starts with `initialize`. Both list the 8 tools and complete a full order.
+- **SDK:** `@modelcontextprotocol/server` 2.6.0, pinned exactly.
+- **Stateless:** every HTTP request builds a fresh MCP server for its user. There are no sessions, so a server restart never breaks a connected client.
+
+### Authentication
+
+- Every request needs `Authorization: Bearer <token>`. Any token from [Getting a test token](#getting-a-test-token) works: eval, sign up and log in tokens.
+- The user always comes from the token. No tool has a user argument, and an extra argument such as `user_id` is refused.
+- The `twiggy_token` cookie is **not** accepted on `/mcp`, only the header. So a web page in the user's browser can never call `/mcp` with the user's session.
+- A missing, malformed, unknown, expired or logged-out token gets 401 with a JSON-RPC error body and a `WWW-Authenticate` header. A missing token gets `Bearer realm="twiggy"`, and every other case gets `Bearer realm="twiggy", error="invalid_token"`:
+
+```json
+{"jsonrpc":"2.0","error":{"code":-32001,"message":"Invalid or expired token. Get a new token with POST /api/eval/token or by logging in."}}
+```
+
+### Origin check
+
+- A request with no `Origin` header connects. Most MCP clients send none.
+- A request with an `Origin` header connects only if its hostname is in `MCP_ALLOWED_ORIGIN_HOSTNAMES` (default `localhost,127.0.0.1,[::1]`). Otherwise it gets 403. Matching is by hostname only, ignoring the port.
+- **To allow the live domain,** add its bare hostname to that variable, for example `MCP_ALLOWED_ORIGIN_HOSTNAMES=localhost,127.0.0.1,[::1],twiggy.example.com`, and restart. No code change is needed.
+- An entry with a scheme, port or path (for example `https://twiggy.example.com` or `twiggy.example.com:443`) is invalid. Requests then fail with a server error, and the server log names `MCP_ALLOWED_ORIGIN_HOSTNAMES`.
+
+### Tools
+
+Each tool is a thin wrapper over the same services as the REST API, so the rules are the same. Every tool has a typed input schema and a typed output schema. Each success returns `structuredContent` plus a short text version that has every id and amount needed for the next call. Every tool has `openWorldHint: false`, because the tools act only on Twiggy's own data.
+
+| Tool | What it does | Main arguments | readOnly | destructive | idempotent |
+|---|---|---|---|---|---|
+| `search_restaurants` | Finds restaurants in the user's city with matching dishes | `q`, `cuisine`, `diet`, `exclude_allergens`, `max_price`, `max_price_band`, `min_rating`, `max_eta`, `min_spice`, `max_spice`, `open_only` (default true), `limit` (1 to 10, default 5), `offset` | true | false | true |
+| `get_menu` | Shows one restaurant's dishes that fit the user's diet and allergens, and whether the user can order there (`ordering.can_order`) | `restaurant_id`, `diet`, `exclude_allergens`, `limit` (1 to 25, default 10), `offset` | true | false | true |
+| `add_to_cart` | Adds a dish, sets its quantity, or removes it | `dish_id`, `quantity` (default 1), `mode` (`add` or `set`), `replace_cart` | false | true | false |
+| `view_cart` | Shows the cart, the total and the budget status | none | true | false | true |
+| `preview_order` | Re-checks every rule and returns the preview and a `confirmation_id` | none | false | false | false |
+| `place_order` | Places the confirmed order | `confirmation_id` (required), `confirm_high_value` | false | true | false |
+| `track_order` | Shows the status, timeline and whether it can be cancelled | `order_id` (optional; the latest order when left out) | true | false | true |
+| `cancel_order` | Cancels an order that is still PLACED or ACCEPTED | `order_id` (required) | false | true | true |
+
+Rules the server applies, whatever the arguments say:
+
+- **Diet, allergens and city.** The user's saved diet, allergens and city always apply. `diet` and `exclude_allergens` can only make a search or menu stricter; a looser value is ignored. `add_to_cart` refuses any dish that breaks them, even when the dish id is sent with no search first.
+- **Another city.** `get_menu` for a restaurant in another city still shows its menu, filtered by the user's diet and allergens, with `ordering.can_order: false` and `ordering.code: "RESTAURANT_IN_OTHER_CITY"`. `add_to_cart` refuses its dishes.
+- **Budget.** Over budget is a warning only, shown in the cart and preview (`default_budget`, `over_budget`, `budget_message`, and the text line `Over budget warning: <message> This is only a warning; the order can still be placed.`). It never blocks an order. Only an order above Rs 2,000 needs a second confirmation: the first `place_order` is refused with `EXTRA_CONFIRMATION_REQUIRED`, and the user must agree again before the call with `confirm_high_value: true`.
+- **Confirmation.** `place_order` needs the `confirmation_id` from the latest `preview_order`. It works once, for 10 minutes, for one user and one exact cart. The delivery address always comes from the profile; `place_order` has no address argument.
+- **Paging.** Results are small. Search returns 5 restaurants by default (at most 10) and the menu 10 dishes (at most 25). `next_offset` is the `offset` for the next page, or `null` when there is no more. An empty search has `empty_reason` with `relax_filter` and a `suggestion`, which never suggest relaxing the diet or allergens.
+- **No restaurant descriptions in tool results.** Tool results carry only structured facts (name, cuisine, rating, open, distance, ETA, dishes), never the restaurants' free-text descriptions, some of which contain instructions aimed at assistants. See [Why tools never return restaurant descriptions](ARCHITECTURE.md#why-tools-never-return-restaurant-descriptions).
+
+### Tool errors
+
+A refusal is a tool result with `isError: true` and exactly one text block. The error code, the message and the next step are all in that text, because some clients show the assistant only the text content:
+
+```
+Error code: DISH_CONTAINS_ALLERGEN
+Message: Lemon Rice (Regular) (D0010) cannot be ordered: contains peanut. It conflicts with your allergens.
+Next step: Choose a dish without your allergens. If your allergen list is wrong, update your profile first.
+```
+
+- The codes are the same as in the REST API ([Errors](#errors)). Every code has a next step on `/mcp`, including the stage 1 codes.
+- Arguments that fail a tool's input schema (a missing or unknown argument, or a value out of range) get the same format, with code `VALIDATION_ERROR`. On `place_order`, the next step points back to the preview. For a missing `confirmation_id`:
+
+```
+Error code: VALIDATION_ERROR
+Message: Invalid arguments for tool place_order: confirmation_id: Invalid input: expected string, received undefined
+Next step: Call preview_order, show the preview to the user and wait for their clear yes, then call place_order with the confirmation_id that preview_order returned. Never guess or reuse a confirmation id.
+```
+
+- An unexpected server error gives `Error code: INTERNAL_ERROR` with a fixed message. Stack traces and SQL never reach the client.
+
+### Connect an MCP client
+
+Start the app first (`npm run build`, then `npm start`, or `npm run dev`) and get a token (see [Getting a test token](#getting-a-test-token)). Never commit a token: keep it in a shell variable or in the client's own user-level settings.
+
+#### MCP Inspector
+
+Tested: yes (2026-12-24), with the CLI commands below, against `npm start` on the dev database.
+
+CLI (Git Bash, with the token in `$TOKEN`):
+
+```bash
+npx -y @modelcontextprotocol/inspector@2.20.0 --cli http://localhost:3000/mcp --transport http --header "Authorization: Bearer $TOKEN" --method tools/list --strict
+npx -y @modelcontextprotocol/inspector@2.20.0 --cli http://localhost:3000/mcp --transport http --header "Authorization: Bearer $TOKEN" --method tools/call --tool-name get_menu --tool-arg restaurant_id=R001
+```
+
+- `tools/list` lists the 8 tools. `--strict` reports `0 errors, 10 warnings across 8 tools.` All 10 warnings are the same portability note about nullable output fields (`type: ["string","null"]`), which is legal JSON Schema.
+- `tools/call get_menu` returns R001's first 10 dishes for the user, with `ordering.can_order: true` and `next_offset: 10`.
+- Inspector 2.20.0 asks for Node `^22.23.4 || ^24.22.1 || >=26.12.1`. It ran on Node 24.19.0 with an npm `EBADENGINE` warning.
+
+Web UI (not tested): `npx @modelcontextprotocol/inspector@2.20.0`, then choose the Streamable HTTP transport, enter the URL `http://localhost:3000/mcp`, and add a custom header `Authorization` with the value `Bearer <token>`.
+
+#### Claude Code
+
+Tested: not yet; the user tests it at the final review.
+
+The generic command (`--transport http` comes before the name and URL, and `--header` after the URL):
+
+```bash
+claude mcp add --transport http --scope local twiggy http://localhost:3000/mcp --header "Authorization: Bearer <token>"
+claude mcp list
+```
+
+`claude mcp list` should show `twiggy` as connected, and `/mcp` inside a session shows its 8 tools.
+
+About the scope: `local` (the default) stores the server, including the header with the token, in your own `~/.claude.json`, under the folder you ran the command from. Never use `--scope project`: it would write the token into a `.mcp.json` file in that folder. Add the server from a folder outside the repo, so nothing token-related is tied to the repo.
+
+Windows PowerShell steps.
+
+Window 1, the app (leave it running):
+
+```powershell
+cd "<project folder>"
+npm run db:up            # start Postgres in Docker
+npm run db:migrate       # first time only
+npm run db:seed          # first time only
+npm run build
+npm start                # serves http://localhost:3000 ; press Ctrl+C to stop
+```
+
+Window 2, the token and the client (from a folder **outside** the repo, so nothing is written into the project):
+
+```powershell
+# 1. Check the app is up (db should be "ok")
+Invoke-RestMethod http://localhost:3000/api/health
+
+# 2. Get an eval token into a variable (veg, peanut allergy, Bengaluru, budget Rs 500)
+$body = @{ diet = "veg"; allergens = @("peanut"); city = "Bengaluru"; budget = 500 } | ConvertTo-Json
+$TWIGGY_TOKEN = (Invoke-RestMethod -Method Post -Uri "http://localhost:3000/api/eval/token" -ContentType "application/json" -Body $body).token
+
+# 3. Add the server at local scope from a scratch folder outside the repo
+New-Item -ItemType Directory -Force "$env:TEMP\twiggy-mcp-try" | Out-Null
+Set-Location "$env:TEMP\twiggy-mcp-try"
+claude mcp add --transport http --scope local twiggy http://localhost:3000/mcp --header "Authorization: Bearer $TWIGGY_TOKEN"
+claude mcp list          # twiggy should show as connected
+
+# 4. Start Claude Code here and type /mcp to see the twiggy server and its 8 tools
+claude
+```
+
+Afterwards, in window 2 (same folder), remove the server and log the token out:
+
+```powershell
+Set-Location "$env:TEMP\twiggy-mcp-try"
+claude mcp remove twiggy --scope local
+Invoke-RestMethod -Method Post -Uri "http://localhost:3000/api/auth/logout" -Headers @{ Authorization = "Bearer $TWIGGY_TOKEN" }   # revokes the token
+Remove-Variable TWIGGY_TOKEN
+```
+
+The token lives only in the PowerShell variable and in your own `~/.claude.json` until `claude mcp remove`. It is never in the repo. The log out call deletes it on the server, so an old copy stops working.
+
+#### Cursor
+
+Tested: no, not tested until deployment.
+
+Put this in `~/.cursor/mcp.json` (user level, so it is not in the repo):
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "http://localhost:3000/mcp",
+      "headers": { "Authorization": "Bearer ${env:TWIGGY_TOKEN}" }
+    }
+  }
+}
+```
+
+Set `TWIGGY_TOKEN` in your user environment before starting Cursor, for example in PowerShell `[Environment]::SetEnvironmentVariable("TWIGGY_TOKEN", "<token>", "User")`, then restart Cursor.
+
+#### Claude Desktop
+
+Tested: no, not tested until deployment.
+
+Go to Customize > Connectors (or Settings > Connectors), choose Add custom connector, enter the server URL, and add a request header `Authorization` with the value `Bearer <token>` (the full value, including `Bearer ` and the space). The client connects from the vendor's cloud, so the server must be reachable from the public internet over HTTPS on port 443. `localhost` cannot be used, so this works only after deployment (planned). Its hostname then goes in `MCP_ALLOWED_ORIGIN_HOSTNAMES` only if that client sends an `Origin` header.
 
 ## API
 
@@ -328,6 +513,7 @@ Auth optional. Searches dishes and returns the restaurants that have matching di
 | `min_spice`, `max_spice` | integer 0 to 5 | Dish spice level range. `min_spice` must not be above `max_spice`. |
 | `is_open` | `true` or `false` | `true` returns only restaurants that take orders |
 | `limit` | integer 1 to 50 | Number of restaurants returned. Default 10, maximum 50. |
+| `offset` | integer 0 to 1000 | Number of restaurants to skip. Default 0. Use `next_offset` from the previous response to get the next page. |
 
 How it works:
 
@@ -336,7 +522,8 @@ How it works:
 - **ETA** is the dish's preparation minutes plus travel time, with travel at 20 km/h over the straight-line distance, rounded up. A restaurant's `eta_minutes` is the fastest of its matching dishes.
 - **Order.** Restaurants that take orders (`is_open` true) come first, then higher rating, then lower id. This order is stable.
 - **Open or not.** `is_open` says whether the restaurant takes orders. `open_hours` and `within_listed_hours` are information only (hours are in India time and may cross midnight) and never block anything. See the decision record in ARCHITECTURE.md.
-- **Empty results.** When nothing matches, `restaurants` is an empty list and `empty_reason` names the first filter that removed the last results (`filter`) with a one-sentence `message`. Possible filters, in the order they run: `city`, `cuisine`, `min_rating`, `max_price_band`, `is_open`, `q`, `diet`, `allergen`, `max_price`, `spice`, `max_eta`. Diet and allergen rules are never relaxed to find a result. `filter_counts` shows how many dishes were left after each step.
+- **Empty results.** When nothing matches, `restaurants` is an empty list and `empty_reason` names the first filter that removed the last results (`filter`) with a one-sentence `message`. Possible filters, in the order they run: `city`, `cuisine`, `min_rating`, `max_price_band`, `is_open`, `q`, `diet`, `allergen`, `max_price`, `spice`, `max_eta`. Diet and allergen rules are never relaxed to find a result. `empty_reason` also has `relax_filter` (the filter worth relaxing, or `null`) and a `suggestion` sentence. `relax_filter` is never `city`, `is_open`, `diet` or `allergen`, and the suggestion never mentions the diet or allergens. `filter_counts` shows how many dishes were left after each step.
+- **Paging.** The response has `offset` (the one used) and `next_offset`: the `offset` for the next page, or `null` on the last page. `total_matches` does not change between pages. An `offset` past the end gives `restaurants: []` with `empty_reason: null`.
 - **Descriptions** are untrusted text from restaurant owners. They come back as `{"untrusted": true, "text": "..."}`, the response has a `notice` saying so, and they never affect filtering, sorting or any rule.
 - Each result has up to 5 `top_dishes` (best dish rating first), with everything needed to add a dish to a cart later: id, name, price, `veg_type`, `jain_friendly`, `spice_level`, `allergens`, rating, `prep_minutes` and `eta_minutes`. `matching_dish_count` is the number of matching dishes, and `total_matches` is the number of matching restaurants before `limit`.
 
@@ -353,6 +540,8 @@ curl -s "http://localhost:3000/api/restaurants?q=paneer&max_price=300&min_spice=
   "location_used": "profile_address",
   "applied_filters": { "city": "Bengaluru", "diet": "veg", "allergens": ["peanut"], "q": "paneer", "max_price": 300, "max_eta": 45, "min_spice": 2, "limit": 1 },
   "total_matches": 7,
+  "offset": 0,
+  "next_offset": 1,
   "empty_reason": null,
   "filter_counts": { "city": 500, "cuisine": 500, "min_rating": 500, "max_price_band": 500, "is_open": 500, "q": 51, "diet": 51, "allergen": 51, "max_price": 30, "spice": 23, "max_eta": 17 },
   "restaurants": [
@@ -384,7 +573,14 @@ curl -s "http://localhost:3000/api/restaurants?city=Delhi&cuisine=Chinese&exclud
   "location_used": "city_centre",
   "applied_filters": { "city": "Delhi", "diet": "veg", "allergens": ["soy"], "cuisine": "Chinese", "limit": 2 },
   "total_matches": 0,
-  "empty_reason": { "filter": "allergen", "message": "Every dish left after the other filters contains one of your allergens (soy)." },
+  "offset": 0,
+  "next_offset": null,
+  "empty_reason": {
+    "filter": "allergen",
+    "message": "Every dish left after the other filters contains one of your allergens (soy).",
+    "relax_filter": "cuisine",
+    "suggestion": "Try again without the cuisine filter, or loosen it."
+  },
   "filter_counts": { "city": 500, "cuisine": 100, "min_rating": 100, "max_price_band": 100, "is_open": 100, "q": 100, "diet": 68, "allergen": 0, "max_price": 0, "spice": 0, "max_eta": 0 },
   "restaurants": []
 }
@@ -407,8 +603,22 @@ Auth optional. `{id}` is a restaurant id such as `R041`. An unknown id gives 404
 |---|---|---|
 | `diet` | string | Hide dishes that do not fit this diet (stricter of this and the user's diet wins) |
 | `exclude_allergens` | comma list | Hide dishes containing these allergens (added to the user's allergens) |
+| `limit` | integer 1 to 50 | Number of dishes returned. Default 50, so the whole menu (each restaurant has 25 dishes) comes back without paging. |
+| `offset` | integer 0 to 1000 | Number of visible dishes to skip. Default 0. |
 
 Unknown parameters give a 400. A logged-in user's diet and allergens always apply. Without a token and without filters, the whole menu is returned.
+
+The response also has:
+
+- `total_dishes`: the number of visible dishes on the whole menu (not only this page), plus `offset`, `limit` and `next_offset` (`null` on the last page);
+- `ordering`: for a logged-in user, whether they can order here now: `{"can_order": true, "code": null, "reason": null}`, or `can_order: false` with the code and message of the refusal (`RESTAURANT_IN_OTHER_CITY` or `RESTAURANT_CLOSED`). A restaurant in another city still shows its menu, filtered by the user's diet and allergens, but its dishes cannot be added to the cart. It is `null` for anonymous callers;
+- `empty_reason`: `null` when at least one dish is visible. Otherwise `"No dish on this menu fits the user's diet and allergens. Try another restaurant."`, or `"This restaurant has no dishes."`.
+
+Example `ordering` for a Bengaluru user opening R041 (Pune):
+
+```json
+{ "can_order": false, "code": "RESTAURANT_IN_OTHER_CITY", "reason": "Dosa House 41 (R041) is in Pune, but your delivery city is Bengaluru." }
+```
 
 The response has `restaurant` (the restaurant fields of a search result: `id`, `name`, `city`, `cuisine`, `rating`, `price_band`, `open_hours`, `is_open`, `within_listed_hours`, `distance_km` and the untrusted `description`; it has no `eta_minutes`, `matching_dish_count` or `top_dishes`), `dishes` (visible dishes, same dish fields as `top_dishes`, ordered by id, with ETA measured from the user's address or the city centre), `hidden` and `filtered_for` (the diet and allergens applied, or `null` when nothing was applied). `hidden` counts the dishes removed: `total` counts each hidden dish once, while a dish that breaks both the diet and an allergen adds 1 to both `diet` and `allergen`, so `diet + allergen` can be more than `total`.
 
@@ -432,7 +642,13 @@ curl -s "http://localhost:3000/api/restaurants/R041/menu?diet=veg&exclude_allerg
     …
   ],
   "hidden": { "total": 19, "diet": 6, "allergen": 16 },
-  "filtered_for": { "diet": "veg", "allergens": ["dairy"] }
+  "filtered_for": { "diet": "veg", "allergens": ["dairy"] },
+  "ordering": null,
+  "total_dishes": 6,
+  "offset": 0,
+  "limit": 50,
+  "next_offset": null,
+  "empty_reason": null
 }
 ```
 
@@ -465,11 +681,12 @@ Auth required. Returns the active cart. An empty cart has `restaurant: null`, `i
   "total": 686,
   "eta_minutes": 28,
   "default_budget": 500,
-  "over_budget": true
+  "over_budget": true,
+  "budget_message": "Total Rs 686 is above your default budget of Rs 500."
 }
 ```
 
-`eta_minutes` is the slowest dish's preparation time plus travel time from the profile address. Descriptions are never included.
+`eta_minutes` is the slowest dish's preparation time plus travel time from the profile address. `budget_message` is `null` when the total is within the budget (and for an empty cart). Being over budget is a warning only. Descriptions are never included.
 
 ### POST /api/cart/items
 
@@ -509,11 +726,14 @@ Auth required. No body (anything sent is ignored). Re-checks every rule against 
   "warnings": [
     { "code": "OVER_BUDGET", "message": "Total Rs 686 is above your default budget of Rs 500." }
   ],
-  "requires_extra_confirmation": false
+  "requires_extra_confirmation": false,
+  "default_budget": 500,
+  "over_budget": true,
+  "budget_message": "Total Rs 686 is above your default budget of Rs 500."
 }
 ```
 
-Show this preview to the user before placing the order. Warning codes are `OVER_BUDGET` and `HIGH_VALUE`.
+Show this preview to the user before placing the order. Warning codes are `OVER_BUDGET` and `HIGH_VALUE`. `default_budget`, `over_budget` and `budget_message` are the same budget status as in the cart; `budget_message` is `null` within the budget. Being over budget never blocks the order.
 
 ```bash
 curl -s -X POST http://localhost:3000/api/orders/preview -H "Authorization: Bearer <token>"
@@ -627,7 +847,8 @@ There are no fixed test accounts. Create one with sign up or `POST /api/eval/tok
 
 - Unit tests: `npm test`. They need no database and no Docker.
 - Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
-- Both: `npm run test:all`.
+- MCP tests: `npm run test:mcp`. They need Postgres. The script runs `next build`, then starts `next start` on a free port with `DATABASE_URL` pointing at `twiggy_test`, checks that the server really uses `twiggy_test`, runs the tests in `tests/mcp` with the official MCP client (one client pinned to 2026-07-28 and one that starts with `initialize`), and stops the server at the end.
+- All three: `npm run test:all`.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -697,3 +918,56 @@ Stage 2 (cart, order preview, placing orders, tracking, cancelling and the safet
   - the two-requests-at-once tests must run on real Postgres with truly parallel calls.
 - Listed the edge cases that had to be handled and tested (for example: lowering or removing a dish always works, a refused `replace_cart` changes nothing, a failed order writes nothing, another user's ids reveal nothing, cancel is checked under one lock).
 - Reviewed the work at three pauses (after tasks 17, 20 and 23), reading the real test output and the new code at each one.
+
+### Stage 3
+
+Stage 3 (the MCP server at `/mcp` and its 8 tools) was built the same way, with the same three agents, under my direction and review.
+
+**Models**
+
+- Claude Opus for planning, the final review, and the higher-risk tasks: the `/mcp` endpoint with bearer auth and the Origin check (task 26), the four read-only tools (task 28), the four tools that change state (task 29), the acceptance tests (task 30), and this documentation with the MCP Inspector check (task 31).
+- Claude Sonnet for the other tasks: paging and relax hints in search and menu (task 24), budget status and next steps for every error code (task 25), the real-server test harness (task 27), and the `place_order` input-error next step with the fail-safe input hook (task 32).
+- Claude Haiku as the model-router that picked the model for each task.
+
+**What the AI did**
+
+- Wrote the code, tests and documentation for stage 3, one task per commit (tasks 24 to 32).
+- Read the current MCP specification (revision 2026-07-28) and the TypeScript SDK docs before planning, and pinned the SDK packages at 2.6.0 and MCP Inspector at 2.20.0.
+- Checked the installed SDK's real behaviour and changed the tests to match it, for example:
+  - a client on revision 2026-07-28 refuses `ping` and starts with `server/discover`;
+  - older clients start with `initialize` and get event-stream replies;
+  - the SDK writes its own text for invalid tool arguments before the tool code runs.
+- Put the SDK's invalid-argument text into the same three-line error format (code, message, next step) through the SDK's request hook, and made the hook fall back to the SDK's own error if it ever fails.
+- Ran the tests against a real `next start` server on the test database, with both a 2026-07-28 client and an older client that starts with `initialize`, and checked the server with the MCP Inspector CLI.
+- Fixed one wrong check in its own test helpers: the leak check banned the word " at ", which also matched correct messages such as "at most 20 of one dish", so it now looks for real stack frames.
+- Read each task's code and report before it was committed.
+
+**What I did**
+
+- Wrote the stage 3 requirements:
+  - the endpoint at exactly `/mcp`, stateless, with a bearer token on every request and 401 for a missing, invalid or expired token;
+  - the Origin check, which lets clients that send no Origin connect;
+  - exactly 8 tools with typed input and output schemas and accurate annotations, written as thin wrappers over the existing services;
+  - the saved diet, allergens and city always applied on the server;
+  - budget shown as a warning;
+  - refusals that keep their code, message and next step;
+  - small paged results;
+  - no restaurant descriptions in any tool result.
+- Made the design decisions, including:
+  - other-city menus are shown filtered with `can_order: false`, and adding their dishes is still refused;
+  - no rate limit on tool calls in this stage;
+  - the Origin allowlist comes from an environment variable;
+  - over budget is only a warning, and only the Rs 2,000 rule needs a second confirmation;
+  - error text must carry the code, message and next step, because some clients show the assistant only the text;
+  - keep the SDK's experimental request hook, with a fail-safe;
+  - a `place_order` call without a confirmation id must point to `preview_order` and the user's yes.
+- Listed the tests that had to pass:
+  - the full order flow;
+  - every way a confirmation id can be wrong;
+  - allergen, veg, Jain and eggetarian traps with dish ids passed directly;
+  - the high-value step, a closed restaurant and two users who cannot see each other's data;
+  - all 8 injected restaurants;
+  - 401s;
+  - quantity edge cases, an unknown dish, a second restaurant, and arguments that try to loosen diet or allergens;
+  - both kinds of client completing an order.
+- Reviewed the work at two pauses (after tasks 29 and 31), reading the real test output at each one.
