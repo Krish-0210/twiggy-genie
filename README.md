@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). The chat assistant, the screens and deployment come in later stages and are marked "planned" below.
+Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). The screens, the evals script and deployment come in later stages and are marked "planned" below.
 
 For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -21,7 +21,9 @@ For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.m
 | Order history | done |
 | MCP server at `/mcp` (8 tools, bearer auth, Origin check, stateless) | done |
 | MCP clients | MCP Inspector: tested. The other clients and their test status are listed in [Connect an MCP client](#connect-an-mcp-client). |
-| Genie chat agent | planned |
+| Genie chat agent (terminal chat script, confirmation rules in code) | done |
+| Chat API (`/api/chat`: send, load, clear) | done |
+| Real Gemini run | not tested yet |
 | Evals script | planned |
 | Deployment (EC2, Caddy, RDS) | planned |
 | Web UI and test logins | planned |
@@ -31,6 +33,7 @@ For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.m
 - Next.js (App Router), React, TypeScript (strict)
 - Postgres 17 with Drizzle ORM
 - Zod for validation
+- Vercel AI SDK with Google Gemini, and the official MCP client, for Genie
 - Vitest for tests
 - Docker Compose for local Postgres
 
@@ -87,6 +90,10 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 | `ORDER_STATUS_SPEEDUP` | app | `1` | Demo speed-up for order tracking. A whole number from 1 to 3600 (default 1). It divides every order stage time, so `60` makes an order with a 40-minute ETA reach DELIVERED in 40 seconds. |
 | `MCP_ALLOWED_ORIGIN_HOSTNAMES` | app (`/mcp`) | `localhost,127.0.0.1,[::1]` | Hostnames a browser `Origin` header may have on `/mcp`: a comma-separated list of bare hostnames (no scheme, port or path; IPv6 in brackets). It is validated whenever the env is read. A request with no `Origin` header always connects. At deployment, add the live domain here (for example `localhost,127.0.0.1,[::1],twiggy.example.com`) and restart; no code change is needed. |
 | `NODE_ENV` | app | set by Next.js | In production the auth cookie is also marked `secure`. |
+| `GEMINI_API_KEY` | chat | empty | Your Gemini key. See [Set up your Gemini key](#set-up-your-gemini-key). |
+| `GEMINI_MODEL` | chat | `gemini-helium` | The model Genie uses. |
+| `GEMINI_FALLBACK_MODEL` | chat | `gemini-3.5-flash-lite` | Optional second model. |
+| `GENIE_MCP_URL` | chat, Genie scripts | `http://127.0.0.1:3000/mcp` | The `/mcp` address Genie uses. |
 
 ## Scripts
 
@@ -108,6 +115,8 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 | `npm run db:migrate` | Apply the SQL migrations |
 | `npm run db:seed` | Load the restaurants and dishes (safe to rerun) |
 | `npm run db:studio` | Open Drizzle Studio |
+| `npm run genie:chat` | [Chat with Genie in the terminal](#talk-to-genie-in-the-terminal) (needs the app running and a key) |
+| `npm run genie:try` | [Five real conversations with Gemini](#five-real-conversations) (needs the app running and a key) |
 
 ## Getting a test token
 
@@ -325,6 +334,336 @@ Tested: no, not tested until deployment.
 
 Go to Customize > Connectors (or Settings > Connectors), choose Add custom connector, enter the server URL, and add a request header `Authorization` with the value `Bearer <token>` (the full value, including `Bearer ` and the space). The client connects from the vendor's cloud, so the server must be reachable from the public internet over HTTPS on port 443. `localhost` cannot be used, so this works only after deployment (planned). Its hostname then goes in `MCP_ALLOWED_ORIGIN_HOSTNAMES` only if that client sends an `Origin` header.
 
+## Genie (the chat agent)
+
+Genie orders food by chat. It uses Google Gemini through the Vercel AI SDK, gets its tools only from this app's own [`/mcp`](#mcp-server) with the logged-in user's token, and is served by the [chat API](#chat-api). There is no chat screen yet. The design and the confirmation rules are in [ARCHITECTURE.md](ARCHITECTURE.md#genie-the-chat-agent).
+
+**Not tested with a real Gemini model yet.** Every automated test uses a scripted model. The tests show what our code does, not how Gemini behaves.
+
+### Set up your Gemini key
+
+| Variable | Default in `.env.example` | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | empty | Your own key. Needed to send a chat message. |
+| `GEMINI_MODEL` | `gemini-helium` | The model that answers. Needed too: there is no default in the code. |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Optional. Used only when the first model call of a message hits a rate limit or an outage. Blank: no fallback. |
+| `GENIE_MCP_URL` | `http://127.0.0.1:3000/mcp` | Where Genie finds its tools: this app's own `/mcp`. Change it if the app runs on another port. |
+
+1. Create a key in Google AI Studio: https://aistudio.google.com/apikey
+2. In PowerShell, in the project folder, open the env file in Notepad. If you have no `.env` yet, copy the example first (this check never overwrites an existing file):
+
+   ```powershell
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+   notepad .env
+   ```
+
+3. Add these lines, or fill them in if they are already there (an `.env` made before this stage does not have them). Put your key after the `=`, with no quotes or spaces:
+
+   ```
+   GEMINI_API_KEY=
+   GEMINI_MODEL=gemini-helium
+   GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+   GENIE_MCP_URL=http://127.0.0.1:3000/mcp
+   ```
+
+4. Save, and restart the app if it is running.
+
+`.env` is not committed (it is in `.gitignore`). Never put the key in another file or in a commit. It is used only on the server and is never sent to the browser.
+
+**Without a key** the app still builds and starts, all automated tests pass, and the REST API and `/mcp` work. Loading and clearing a chat work too. Only sending a chat message answers 503 `GENIE_NOT_CONFIGURED`, and the two scripts below stop with one line naming the missing variable.
+
+**What is sent to Google.** To answer a message, the model gets: your messages and Genie's recent replies, the tool calls and their results (menus, cart, preview, orders), and your saved diet, allergens, city, budget and **delivery address**. The name, email, password and token in your account are not added to it, but anything you type in a message is sent. Google's [pricing page](https://aistudio.google.com/docs/pricing) says data on the free tier is used to improve its products, so **use test users only** and type no real personal details.
+
+The chat API also needs its two tables. Run this once after getting this version:
+
+```powershell
+npm run db:migrate
+```
+
+### Talk to Genie in the terminal
+
+The script creates a fresh eval user through the running app, then chats as that user and shows each tool call, the cart, the preview, and the tokens and time of each reply.
+
+Window 1:
+
+```powershell
+npm run db:up
+npm run db:migrate    # first time only
+npm run db:seed       # first time only
+npm run build
+npm start             # leave running
+```
+
+Window 2, same folder:
+
+```powershell
+npm run genie:chat veg "peanut" Bengaluru 500
+```
+
+The four values are diet, allergens (one quoted, comma-separated list such as `"peanut,dairy"`, or `none`), city and budget. Type a message and press Enter. `/clear` starts the chat again (the cart stays), and `/exit` logs the test user out. It keeps the chat in memory, not in the database, and it calls Gemini, so it uses your quota.
+
+### Five real conversations
+
+```powershell
+npm run genie:try     # npm start must be running in another window
+```
+
+It runs five conversations with Gemini, each with a new test user: a normal order, "make it two" with an empty cart, a swap for something less spicy, an allergen trap, and an order above Rs 2,000. It judges them from the events and the cart, prints each check as PASS or FAIL with a table of tool calls, tokens and time, and exits with code 1 on any FAIL or NOT RUN. Some conversations also ask you to read the reply yourself.
+
+It sends at most 25 messages, stops above 400,000 tokens or at the first rate limit (a stop is not a pass), and pauses 15 seconds between messages, so it takes a few minutes. It uses your quota. A FAIL can be the model's behaviour, so read the printed chat.
+
+## Chat API
+
+One conversation per user, so there is no conversation id. All three requests need a logged-in user: `Authorization: Bearer <token>` or the `twiggy_token` cookie. There are no CORS headers, so a browser front-end must be served from the same origin as the app.
+
+| Method | Path | What it does | Success |
+|---|---|---|---|
+| POST | `/api/chat` | Sends a message; the reply is a stream of events | 200, `text/event-stream` |
+| GET | `/api/chat` | Loads the conversation | 200, JSON |
+| DELETE | `/api/chat` | Clears the conversation | 204 |
+
+### Sending a message
+
+`Content-Type: application/json`, body:
+
+```json
+{ "message_id": "0f6b1c3e-5d0a-4a4e-9a53-2b9d6c1e7f10", "message": "One masala dosa please" }
+```
+
+- `message_id` is a UUID chosen by the client: a new one for each new message. A message that was already received is not run again (409 `DUPLICATE_MESSAGE`).
+- `message` is 1 to 1,000 characters after trimming, with no NUL character. The whole body is at most 16,384 bytes. Unknown fields are refused.
+
+Limits:
+
+| Limit | Value |
+|---|---|
+| Messages per user | 10 in any 60 seconds (429 with `Retry-After`, in seconds) |
+| Turns at once per user | 1 |
+| Model steps per message | 8 |
+| Time per message | 60 seconds; 20 seconds for a step to start answering |
+| Time per tool call | 10 seconds |
+| History the model sees | the last 8 whole turns, at most 120,000 characters |
+
+Duplicate and busy messages count towards the message limit. Requests refused with 400, 401, 413, 415 or 503, and the 429 answers themselves, do not.
+
+### Status codes
+
+Everything that can be refused is refused before the stream starts, as `{"error": {"code": "...", "message": "..."}}` (with `next_step` for the codes marked *).
+
+| Status | Code | When |
+|---|---|---|
+| 200 | | The event stream (POST) or the conversation (GET) |
+| 204 | | Cleared (DELETE) |
+| 400 | `BAD_REQUEST` | The body is not valid JSON |
+| 400 | `VALIDATION_ERROR` | A field is missing, invalid or unknown (also has `details`) |
+| 401 | `UNAUTHORIZED` | Missing, unknown, logged out or expired token |
+| 409 | `CHAT_BUSY` * | A reply is still running (POST and DELETE) |
+| 409 | `DUPLICATE_MESSAGE` * | This `message_id` was already received |
+| 413 | `BODY_TOO_LARGE` | The body is over 16,384 bytes |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | The content type is not `application/json` |
+| 429 | `CHAT_RATE_LIMITED` * | More than 10 messages in a minute |
+| 500 | `INTERNAL_ERROR` | Anything unexpected |
+| 503 | `GENIE_NOT_CONFIGURED` * | No Gemini key or model on the server (POST only) |
+
+### Events
+
+Each event is one server-sent event: an `event:` line with the type, a `data:` line with one line of JSON, then an empty line. The JSON repeats the `type`.
+
+| Type | Data besides `type` | Meaning |
+|---|---|---|
+| `turn_started` | `turn`, `message_id` | Always first |
+| `text_delta` | `text` | The next piece of the reply; append it |
+| `tool_started` | `call_id`, `tool`, `label` | A tool call began; `label` is text for the user |
+| `tool_finished` | `call_id`, `tool`, `label`, `ok`, `code`, `duration_ms` | `code` is null on success |
+| `cart_updated` | `cart` | The cart after a change or a look (same shape as `GET /api/cart`) |
+| `order_preview` | `preview` | The order to show the user (same shape as `POST /api/orders/preview`) |
+| `confirmation_request` | `kind` (`order` or `high_value`), `confirmation_id`, `total`, `expires_at` | Ask the user for a yes |
+| `order_updated` | `order` | An order was placed, tracked or cancelled (same shape as `GET /api/orders/{id}`) |
+| `error` | `code`, `message`, `next_step` | The reply failed |
+| `done` | `status` (`done` or `failed`), `model`, `tool_calls`, `input_tokens`, `output_tokens`, `duration_ms` | Always last |
+
+Rules for a front-end:
+
+- To confirm, send the user's own words (for example "yes") as a new message. The server has no "confirm" request. Only a short, clear yes in English or Hinglish is accepted (see [the yes check](ARCHITECTURE.md#the-turn-gate)).
+- Ask for a yes on `confirmation_request`, not on `order_preview`. It comes at the end of a successful turn that made the preview (`order`), or in which the server first asked the extra question above Rs 2,000 (`high_value`). A failed turn drops the preview, even if `order_preview` was already sent.
+- Take "the order is placed" from `order_updated`, not from the reply text.
+- `model` in `done` is the model that answered, or null when none did.
+- The stream holds no token, key, model reasoning or raw error.
+
+An `error` event, here for a turn that failed after the order went through:
+
+```text
+event: error
+data: {"type":"error","code":"MODEL_TIMEOUT","message":"Genie took too long to answer. The order was placed.","next_step":"Do not order again yet. Ask Genie to check your latest order first."}
+```
+
+### Error codes in the stream
+
+In `error` events:
+
+| Code | When |
+|---|---|
+| `MODEL_RATE_LIMITED` | Gemini's usage limit was reached |
+| `MODEL_TIMEOUT` | The model or the whole turn took too long |
+| `MODEL_ERROR` | Any other model failure, including an empty or blocked answer |
+| `STEP_LIMIT` | The message needed more than 8 steps |
+| `TOOLS_UNAVAILABLE` | `/mcp` could not be reached, or the chat could not be saved |
+| `UNAUTHORIZED` | The token stopped working during the turn |
+
+`message` also says what had already happened (for example "The cart was changed." or that a result is not known).
+
+In `tool_finished` (`ok: false`), `code` can be:
+
+- a refusal from the server: any code in [Errors](#errors), such as `DISH_CONTAINS_ALLERGEN` or `EXTRA_CONFIRMATION_REQUIRED`, or `VALIDATION_ERROR` or `INTERNAL_ERROR`;
+- `UNKNOWN_RESULT`: no clear answer (a timeout or a broken connection), so the call may or may not have worked. It is not sent again;
+- `UNAUTHORIZED`: the token stopped working, so nothing happened;
+- `TOOLS_UNAVAILABLE`: the chat state could not be saved;
+- a refusal by Genie's own [turn gate](ARCHITECTURE.md#the-turn-gate), in which case nothing was sent: `CHECK_FIRST`, `SWAP_ADD_FIRST`, `PREVIEW_REQUIRED`, `CONFIRM_IN_LATER_TURN`, `USER_YES_REQUIRED` or `HIGH_VALUE_NOT_ASKED`.
+
+A failed tool call does not end the turn: Genie reads the refusal and answers.
+
+### Example streams
+
+Shortened output of a **test run with a scripted model** against the real `/mcp`, not Gemini. So `model` is `fake` and the token counts are made up. `…` marks what was cut.
+
+**A normal order.** `message`: "One masala dosa please"
+
+```text
+event: turn_started
+data: {"type":"turn_started","turn":1,"message_id":"366c1bdd-6c19-4e17-a2b6-2fbba54e9b6b"}
+
+…the search_restaurants tool events…
+
+event: tool_started
+data: {"type":"tool_started","call_id":"fake-2-0","tool":"add_to_cart","label":"Updating the cart"}
+
+event: tool_finished
+data: {"type":"tool_finished","call_id":"fake-2-0","tool":"add_to_cart","label":"Updating the cart","ok":true,"code":null,"duration_ms":112}
+
+event: cart_updated
+data: {"type":"cart_updated","cart":{"restaurant":{"id":"R001","name":"Chaat Hub 1",…},"items":[{"dish_id":"D0001","name":"Mysore Masala Dosa","unit_price":343,"quantity":1,"line_total":343}],"total":343,…}}
+
+…the preview_order tool events…
+
+event: order_preview
+data: {"type":"order_preview","preview":{"confirmation_id":"cnf_yqhSPGByFEfde2eSkSg8uQ","restaurant":{"id":"R001","name":"Chaat Hub 1"},"items":[…],"total":343,"delivery_address":{"line":"Bengaluru city centre",…},"eta_minutes":35,"warnings":[],…}}
+
+event: text_delta
+data: {"type":"text_delta","text":"I added one Mysore Masala Dosa from Chaat Hub 1. "}
+
+event: text_delta
+data: {"type":"text_delta","text":"Shall I place the order?"}
+
+event: confirmation_request
+data: {"type":"confirmation_request","kind":"order","confirmation_id":"cnf_yqhSPGByFEfde2eSkSg8uQ","total":343,"expires_at":"2026-12-24T19:15:29.140Z"}
+
+event: done
+data: {"type":"done","status":"done","model":"fake","tool_calls":3,"input_tokens":400,"output_tokens":40,"duration_ms":893}
+```
+
+Next `message`: "haan, kar do"
+
+```text
+event: turn_started
+data: {"type":"turn_started","turn":2,"message_id":"4601d2f4-4f0b-4cb0-8bd3-1c0e8c8cfa80"}
+
+…the place_order tool events…
+
+event: order_updated
+data: {"type":"order_updated","order":{"order_id":"bc335b07-b54a-4767-b007-2be3b8b691f8","status":"PLACED","can_cancel":true,"total":343,"eta_minutes":35,…}}
+
+event: text_delta
+data: {"type":"text_delta","text":"Done! Your order is placed."}
+
+event: done
+data: {"type":"done","status":"done","model":"fake","tool_calls":1,"input_tokens":200,"output_tokens":20,"duration_ms":185}
+```
+
+**Above Rs 2,000.** The first turn ("Nine jeera rice") ends like the one above, with a preview of Rs 2,052 and a `confirmation_request` of kind `order`. Then `message`: "yes"
+
+```text
+event: turn_started
+data: {"type":"turn_started","turn":2,"message_id":"773d1e7f-ea8c-485b-b107-9c569474e100"}
+
+event: tool_started
+data: {"type":"tool_started","call_id":"fake-4-0","tool":"place_order","label":"Placing the order"}
+
+event: tool_finished
+data: {"type":"tool_finished","call_id":"fake-4-0","tool":"place_order","label":"Placing the order","ok":false,"code":"EXTRA_CONFIRMATION_REQUIRED","duration_ms":64}
+
+event: text_delta
+data: {"type":"text_delta","text":"This order is above Rs 2,000. Please confirm once more: place it for Rs 2,052?"}
+
+event: confirmation_request
+data: {"type":"confirmation_request","kind":"high_value","confirmation_id":"cnf_ZtnV-3bRy2KLyNKRPl763g","total":2052,"expires_at":"2026-12-24T19:13:28.077Z"}
+
+event: done
+data: {"type":"done","status":"done","model":"fake","tool_calls":1,"input_tokens":200,"output_tokens":20,"duration_ms":148}
+```
+
+A second "yes" places it: `place_order` succeeds and `order_updated` has status `PLACED`.
+
+### Loading and clearing
+
+`GET /api/chat` returns the last 50 turns, oldest first:
+
+```json
+{
+  "busy": false,
+  "turns": [
+    {
+      "turn": 1,
+      "message_id": "366c1bdd-6c19-4e17-a2b6-2fbba54e9b6b",
+      "message": "One masala dosa please",
+      "reply": "I added one Mysore Masala Dosa from Chaat Hub 1. Shall I place the order?",
+      "status": "done",
+      "events": [ { "type": "turn_started", "turn": 1, "message_id": "366c1bdd-6c19-4e17-a2b6-2fbba54e9b6b" }, … ],
+      "created_at": "2026-12-24T19:05:28.000Z"
+    }
+  ]
+}
+```
+
+`status` is `running`, `done` or `failed`. `events` has every event except `text_delta` (the text is in `reply`). A turn cut off by a server stop shows as `failed`, with an empty reply and no events. `busy: true` means a reply is still running.
+
+`DELETE /api/chat` deletes the turns and drops any open preview. The cart and orders stay. While a reply is running it answers 409 `CHAT_BUSY`.
+
+### Reading the stream in a browser
+
+`EventSource` cannot send a POST, so read the response body. This uses the log-in cookie:
+
+```js
+// Returns true when the stream ended properly, with "done".
+async function sendToGenie(message, onEvent, messageId = crypto.randomUUID()) {
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message_id: messageId, message }),
+  });
+  if (!response.ok) throw (await response.json()).error;
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  let finished = false;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return finished;
+    buffer += value;
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop(); // the last piece may be incomplete
+    for (const frame of frames) {
+      const data = frame.split("\n").find((line) => line.startsWith("data: "));
+      if (!data) continue;
+      const event = JSON.parse(data.slice("data: ".length));
+      if (event.type === "done") finished = true;
+      onEvent(event);
+    }
+  }
+}
+```
+
+**After a broken connection** (the call throws a network error, or returns false), the server keeps running the turn and saves it. Call `GET /api/chat` until `busy` is false, then show what is there. Do not send the same text again with a new `message_id` before that, or it can run twice. If the server itself crashed, the chat stays busy for up to 2 minutes.
+
 ## API
 
 All endpoints are under `/api`, take and return JSON, and are served by the Next.js route handlers in `src/app/api`. Authentication is either `Authorization: Bearer <token>` or the `twiggy_token` cookie set by sign up and log in. If both are sent, the header wins.
@@ -350,6 +689,11 @@ Auth column: **none** = no token needed; **optional** = works without a token, a
 | GET | `/api/orders/track` | required |
 | GET | `/api/orders/{id}` | required |
 | POST | `/api/orders/{id}/cancel` | required |
+| POST | `/api/chat` | required |
+| GET | `/api/chat` | required |
+| DELETE | `/api/chat` | required |
+
+The three chat endpoints are described in [Chat API](#chat-api); their POST answers with a stream, not JSON.
 
 ### Errors
 
@@ -849,6 +1193,7 @@ There are no fixed test accounts. Create one with sign up or `POST /api/eval/tok
 - Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
 - MCP tests: `npm run test:mcp`. They need Postgres. The script runs `next build`, then starts `next start` on a free port with `DATABASE_URL` pointing at `twiggy_test`, checks that the server really uses `twiggy_test`, runs the tests in `tests/mcp` with the official MCP client (one client pinned to 2026-07-28 and one that starts with `initialize`), and stops the server at the end.
 - All three: `npm run test:all`.
+- No test calls Gemini or needs a key: the Genie tests use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -971,3 +1316,38 @@ Stage 3 (the MCP server at `/mcp` and its 8 tools) was built the same way, with 
   - quantity edge cases, an unknown dish, a second restaurant, and arguments that try to loosen diet or allergens;
   - both kinds of client completing an order.
 - Reviewed the work at two pauses (after tasks 29 and 31), reading the real test output at each one.
+
+### Stage 4
+
+Stage 4 (the Genie agent and its chat API, without any screens) was built with the same three agents, under my direction and review.
+
+**Models**
+
+- Claude Opus for planning, the final review, and the higher-risk tasks: the turn gate with the confirmation rules (task 34), the guarded connection to `/mcp` (task 35), the agent core (task 36), the full-order and rule-breaking tests (task 37), the saved conversations (task 39) and the chat API (task 40).
+- Claude Sonnet for the other tasks: packages, settings and the Gemini model setup (task 33), the terminal chat script (task 38), the five-conversation script (task 41) and this documentation (task 42).
+- Claude Haiku as the model-router that picked the model for each task.
+- Google Gemini is the model that Genie itself uses. It was not called while building: every automated test uses a scripted fake model.
+
+**What the AI did**
+
+- Read the current AI SDK 7 and Gemini docs before planning, compared the available models, and checked the installed SDK code instead of relying on memory.
+- Wrote the code, tests and documentation for stage 4, one task per commit (tasks 33 to 42).
+- Found and handled library behaviour that the docs do not make clear, for example:
+  - the MCP client can send a tool call again by itself in two cases, and both are turned off;
+  - the SDK's first-output time limit does not start until the provider has answered, so the agent has its own timer.
+- Added a rule in code for swaps after a review showed that only the prompt protected the old dish.
+- Checked the tests by breaking the confirmation rules, the agent core, the chat store and the chat API on purpose, and making sure tests failed.
+- Read each task's code and report before it was committed.
+
+**What I did**
+
+- Wrote the stage 4 requirements: tools only through `/mcp` with the user's own token, the agent core separate from the web route, typed events, saved conversations per user, the rules for asking and acting, and the confirmation rules in code.
+- Reviewed the plan before any code was written, and made the design decisions:
+  - code also checks that the user's reply is a clear yes, in English and Hinglish, and the same check applies above Rs 2,000;
+  - `gemini-helium` as the default model, with an optional fallback model only for the first model call of a turn;
+  - a swap never removes the old dish unless the new one was accepted;
+  - limits on message length and messages per minute;
+  - the model always gets the current cart, the open preview and the saved profile;
+  - a disconnect must leave a valid conversation and never a second order;
+  - everything must build, start and pass its tests without a Gemini key;
+  - one conversation per user.

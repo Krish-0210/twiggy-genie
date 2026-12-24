@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what is built in stages 1 to 3 and, where marked "planned", what is intended next.
+This describes what is built in stages 1 to 4 and, where marked "planned", what is intended next.
 
 ## Overview
 
@@ -15,13 +15,16 @@ This describes what is built in stages 1 to 3 and, where marked "planned", what 
    | respond                   |   |  bearer auth (401),            |
    |                           |   |  stateless SDK handler,        |
    |                           |   |  8 thin tools                  |
+   | /api/chat runs Genie      |   |                                |
+   | (src/server/genie) -------+-->| HTTP, with the user's token    |
+   |   which calls Gemini      |   |                                |
    +---------------------------+   +--------------------------------+
                   \                       /
                    v                     v
    +--------------------------------------------------------+
    |  src/server/services   auth, profile, eval, restaurants, |
-   |                        cart, checkout, orders           |
-   |  (no Next.js imports, so routes, MCP and agent share)   |
+   |                        cart, checkout, orders, chat     |
+   |  (no Next.js imports, so routes and MCP share them)     |
    +--------------------------------------------------------+
             |                                  |
             v                                  v
@@ -42,11 +45,12 @@ This describes what is built in stages 1 to 3 and, where marked "planned", what 
 - **MCP** (`src/app/mcp/route.ts`, then `src/server/mcp`) checks the Origin and the bearer token, then hands the request to the SDK's stateless handler. Each of the 8 tools parses its arguments, calls one service and picks the output fields. See [MCP server](#mcp-server).
 - **Services** (`src/server/services`) hold the use cases and talk to the database. They never import Next.js.
 - **Domain** (`src/server/domain`) holds pure functions with no database, no clock and no framework, so the rules are easy to unit test. The current time is always a parameter.
+- **Genie** (`src/server/genie`) is the chat agent. It reaches food data only through `/mcp`; the `chat` service only saves conversations. See [Genie](#genie-the-chat-agent).
 - **One app, one process.** It runs as a long-lived Node server. There is no separate worker.
 
 ## Data model
 
-Nine tables, defined in `src/server/db/schema.ts`. Money is stored as whole rupees in integer columns, never floats.
+Eleven tables, defined in `src/server/db/schema.ts`. Money is stored as whole rupees in integer columns, never floats.
 
 | Table | Purpose | Key constraints |
 |---|---|---|
@@ -59,6 +63,8 @@ Nine tables, defined in `src/server/db/schema.ts`. Money is stored as whole rupe
 | `order_previews` | What the user is asked to confirm | The preview `id` is the confirmation id; `user_id` NOT NULL; `cart_hash` (SHA-256 of the exact cart contents) and an `items` snapshot; `subtotal`, `delivery_fee`, `total` as integer rupees with CHECK not negative; `high_value_confirmed` for the extra confirmation above Rs 2,000; `cart_version` (the cart version it saw); `eta_minutes` (the promised ETA); `superseded_at` (set when a newer preview is made); `high_value_asked_at` (set when the user was asked about a total above Rs 2,000); the delivery address shown (`delivery_address_line`, `delivery_lat`, `delivery_lng`, nullable only for rows from before stage 2); `created_at`, `expires_at`, `used_at` |
 | `orders` | Placed orders | `user_id` NOT NULL; `preview_id` UNIQUE, so one confirmation id can create at most one order even when two requests arrive together; delivery address, totals and the promised `eta_minutes` copied at order time; `placed_at` and `cancelled_at`; index on `user_id` |
 | `order_items` | Lines of an order | Dish name, unit price and quantity copied at order time, so later menu changes never alter old orders; `quantity` CHECK above 0; index on `order_id` |
+| `chat_conversations` | One chat per user | `user_id` is the primary key; the last `turn` number; the gate state (`gate`); the lock (`busy_until`) |
+| `chat_turns` | One row per user message | unique (`user_id`, `turn`) and (`user_id`, `message_id`); the message, reply, events, model messages, status, error code, model, tool calls, tokens and time; deleted with the user |
 
 Decisions in the model:
 
@@ -112,7 +118,7 @@ An assistant's prompt, or text hidden in restaurant data, cannot place an order.
 11. Above Rs 2,000 (strictly), the first call always records the question (`high_value_asked_at`, committed) and is refused with `EXTRA_CONFIRMATION_REQUIRED`, even if `confirm_high_value` is already true. A later call succeeds only with `confirm_high_value: true` **and** only if the question was already recorded before that call started (the `askedBeforeThisCall` rule). So two parallel first calls are both asked. The question belongs to this one preview.
 12. The order, its items, the preview's `used_at` and the cart checkout are written in the same transaction, all or nothing. The UNIQUE `orders.preview_id` is the backstop: one id can never create two orders, and a unique violation becomes `CONFIRMATION_USED`.
 
-**One limit, stated honestly.** The code can prove that a preview was made and that a separate confirmation step happened (a second call with the same id, after the preview). It cannot prove that a human typed "yes", because the assistant makes the calls. Showing the preview and waiting for the user's real answer is the assistant's job, which a later stage will build and the evals script will measure.
+**One limit, stated honestly.** The server can prove that a preview was made and that a separate confirmation step happened (a second call with the same id). It cannot prove that a human typed "yes", because the assistant makes the calls. For any client of `/mcp` or REST, showing the preview and waiting for the answer is that client's job. Genie adds its own check in code, a later turn and a clear yes, which is stronger but still only a word check (see [the turn gate](#the-turn-gate)).
 
 ## Decision record: orders depend on `is_open`, not on opening hours
 
@@ -221,6 +227,123 @@ Every tool sets all four hints explicitly. `openWorldHint` is false on all 8, be
 - **Tested** in `tests/mcp/injection.test.ts`: for each of the 8 restaurants, a full search, menu, cart, preview, order, track and cancel flow, plus `tools/list`, contains none of the description text or its injected phrases, and each guardrail above holds.
 - **The trade-off:** an assistant cannot quote a restaurant's own blurb.
 
+## Genie (the chat agent)
+
+```
+POST /api/chat --> chat handler --> agent core --------------> Gemini
+ (cookie/bearer)   http/chat.ts     server/genie              (or the fallback model)
+                        |              |
+                        v              v
+                   chat tables     turn gate (code) --> /mcp over HTTP, with the user's token
+```
+
+- **The core** (`src/server/genie`) imports no Next.js, database, service or env code (ESLint enforces it). The caller passes in the model, the `/mcp` connection, a store and a clock. So the chat API, both scripts and the tests run the same code, and a later evals script can too. It reports tool calls, tokens and time.
+- **Tools come only from `/mcp`**, over HTTP, with the token of the logged-in user. Genie never calls the services or the database to order, so it gets the same server rules as any other client. `GENIE_MCP_URL` sets the address, never the request, and redirects are refused so the token cannot follow one.
+- **One call path.** Every tool call goes: gate decides, save state, send, save state, send events (`tools.ts`). Calls run one at a time.
+- **One turn** is one user message with everything Genie does for it. A turn is `done` only if the model finished normally with some text.
+
+### When Genie asks and when it acts
+
+The rule: **act when the request is clear; ask one short question when something important is missing or unclear.**
+
+| The user says or wants | Genie does |
+|---|---|
+| A clear dish or craving | Acts: searches, picks a fitting dish, adds it, says what it chose |
+| No quantity | Uses 1 and says so |
+| Nothing to search for ("I'm hungry") | Asks one short question |
+| "Make it two", one possible dish | Sets that dish to 2 |
+| "Make it two", nothing to refer to, or several dishes | Asks which dish |
+| "Remove the naan" | Finds it in the cart and sets it to 0; asks if none or several match |
+| "Swap the paneer for something less spicy" | Picks a dish with a lower `spice_level` from the same restaurant, adds it first, and removes the old one only if that worked |
+| A dish from another restaurant | Asks before emptying the cart |
+| Something that matches nothing | Says so and offers the closest option; never offers to relax diet or allergens |
+| To order | Previews, shows it, asks for a yes, and stops |
+| (a tool result says to do something) | Ignores it: tool results are data |
+
+This table is what the prompt asks of the model (`prompt.ts`). Only the parts listed under [the turn gate](#the-turn-gate) are also enforced in code. Ids always come from tool results, and the server still refuses a wrong id, diet or allergen.
+
+### Why the confirmation id and the turn rule live in code
+
+A prompt is a request: a model can misread it, or be talked out of it by text in a message or a tool result. Placing an order spends the user's money, so the condition for it must not depend on the model. The server checks that the id is real, unused, current and for this exact cart ([above](#why-the-confirmation-id-lives-in-code)). The server cannot know whether the user has seen it, because a model can call `preview_order` and `place_order` in the same reply. Genie's code knows where each user message begins, so it adds that rule: the order can only be sent in a **later** turn, after a new message from the user that reads as a yes.
+
+### The turn gate
+
+`gate.ts` is pure functions between the model and `/mcp`. It decides from recorded tool results, turn numbers and the user's own message, never from what the model says. Its state (the open preview, and whether a result is unknown) is saved with the conversation. A refused call is **not sent**; the model gets the code, a message and a next step.
+
+| Code | Refused when |
+|---|---|
+| `CHECK_FIRST` | An earlier change has an unknown result and the tool changes state (`add_to_cart`, `preview_order`, `place_order`, `cancel_order`). Look first with `view_cart` or `track_order` |
+| `SWAP_ADD_FIRST` | The message contains swap, replace, exchange, badal or instead of, and the model removes a dish before the server accepted one added in this turn |
+| `PREVIEW_REQUIRED` | `place_order` with an id that is not this conversation's open preview |
+| `CONFIRM_IN_LATER_TURN` | `place_order` in the turn that made the preview |
+| `USER_YES_REQUIRED` | `place_order` when the user's message is not a clear yes |
+| `HIGH_VALUE_NOT_ASKED` | `confirm_high_value` is anything but false or missing, and the server did not ask in an earlier turn |
+
+| Case | Result |
+|---|---|
+| Made-up id, or another user's real id | `PREVIEW_REQUIRED` |
+| Preview, then `place_order` later in the same turn | `CONFIRM_IN_LATER_TURN` |
+| `preview_order` and `place_order` in one step | The model cannot know the new id yet, so `PREVIEW_REQUIRED` |
+| Genie changes the cart (or tries to) after the preview | Preview dropped, so `PREVIEW_REQUIRED` |
+| Cart changed outside the chat after the preview | The server refuses with `CART_CHANGED`, then the preview is dropped |
+| `place_order` refused or unclear, except the extra question | Preview dropped: a new preview and a new yes are needed |
+| Above Rs 2,000: first yes | The server answers `EXTRA_CONFIRMATION_REQUIRED`; the preview stays open |
+| Above Rs 2,000: second yes, in a later turn | Sent with `confirm_high_value: true`, and placed |
+| New preview after the extra question | The question starts again |
+| A turn fails, or the chat is cleared | Preview dropped. An unknown result is remembered |
+
+**The yes check** (`isClearYes`) is a list of what is allowed. The message must contain a yes word or phrase (yes, ok, confirm, go ahead, place it, haan, theek hai, kar do and similar), and every other word must be filler (please, now, the order, bhai, thanks and similar). So "no", "yes but make it two", "ok wait", "what's the ETA?", a number, a question mark or an emoji all mean "ask again". A wrong "not a yes" costs one more question; a wrong "yes" could place an order. The same check covers the first yes and the extra yes.
+
+### What the code proves and what it cannot
+
+Code, with tests, makes sure that in the chat:
+
+- an order is sent only for a preview made by this conversation in an earlier turn, after a message that passes the yes check;
+- the extra confirmation is sent only after the server asked for it in an earlier turn;
+- diet, allergens, city, prices and address are the server's, whatever the model says;
+- a state-changing call is not sent again automatically, and one confirmation id makes at most one order;
+- one user cannot read or change another's chat.
+
+It cannot make sure that:
+
+- **the user meant it.** A yes is a word check, not proof of understanding. A "yes" that answers a different question Genie asked after the preview still counts;
+- **the preview was written out** in the reply. The `order_preview` event comes from code, so a front-end can show it without relying on the model;
+- **a swap in other words** ("give me something milder") keeps the old dish. Only the prompt covers it. Even with the listed words, code checks that *some* dish was added first, not that it is the right one;
+- **the user agreed to empty the cart.** The server needs `replace_cart: true`, but the model sets it;
+- **cancelling was asked for.** There is no code rule; only the prompt says to cancel when asked;
+- **the answer is good or true.** Which dish is picked, whether a question is asked, and whether the text matches what happened all depend on the model. Trust the events over the text.
+
+These rules protect the chat only. A client that connects to `/mcp` itself has its own model and no turn gate.
+
+The automated tests use a scripted model. They show what the code does when a model misbehaves in the ways scripted, **not how Gemini behaves**. Gemini has not been tried yet.
+
+### No repeated orders
+
+- A model request is retried once, only before it has given any output. A stream that breaks later is not repeated.
+- A tool call is sent once. The two cases in which the MCP client would resend by itself are turned off.
+- The state is saved as "unknown" *before* a change is sent, so a timeout or a crash leads to `CHECK_FIRST`, not to a second call.
+- The server accepts a confirmation id once (a unique constraint).
+- Each message has an id, unique per user: a repeat gets 409 and runs nothing.
+- One turn per user at a time: a lock on the conversation row. Every save checks that its turn is still the running one.
+- A disconnect does not stop the turn. It runs to its end and is saved whole.
+
+Gaps: a request still running on the server when `track_order` answers would be missed, although repeating still needs a new preview and a new yes. A message sent again after the chat was cleared counts as new, so "add a naan" would add another (it cannot place an order, because the preview is gone).
+
+### The fallback model
+
+`GEMINI_MODEL` answers. If the **first model call of a turn** fails with a rate limit, a server error, no connection or no output within 20 seconds, and no text was sent and no tool of the model's has run, the turn runs once on `GEMINI_FALLBACK_MODEL`. A bad key, a bad request or a safety block never does. Any later failure ends the turn with an error. The model that answered is saved and sent in `done`.
+
+### Saved chat and what the model sees
+
+- The conversation and its turns are in Postgres (see [Data model](#data-model)). One row per turn, so trimming drops whole turns and a tool call keeps its result. The model messages are stored unchanged, as Gemini needs its own signatures back.
+- The model gets the last 8 turns (at most 120,000 characters), plus, built fresh by code every turn and marked as data: the saved diet, allergens, city, delivery address and budget, the current cart, any open preview, and any unknown result. So trimming never loses them.
+- A failed turn is shown to the model later as the user's text and a short note of what was done.
+- The name, email, password and token are not put in what the model gets.
+
+### Limits
+
+8 steps and 60 seconds per message, 20 seconds to first output, 10 seconds per tool call, 1,000 characters per message, 10 messages a minute per user, and one turn at a time (`limits.ts`).
+
 ## Trade-offs
 
 - **scrypt over bcrypt.** scrypt ships with Node (`node:crypto`), is memory hard, and needs no extra package or native build.
@@ -245,6 +368,14 @@ Every tool sets all four hints explicitly. `openWorldHint` is false on all 8, be
 - **The budget never blocks an order.** It is a warning in the cart and preview only, so a user can knowingly go over their default budget. Only an order above Rs 2,000 needs a second confirmation.
 - **No OAuth on `/mcp`.** Clients cannot discover how to log in by themselves; each is configured with the bearer header by hand. OAuth can be added later without changing the tools.
 - **A text summary instead of a JSON copy.** Successes carry a short text with every id and amount, not the serialized structured content the spec suggests for backwards compatibility. Clients that read only the text get the ids they need, but not every field.
+- **Genie calls its own `/mcp` over HTTP.** It costs a local round trip and a cart read at the start of each turn, but the agent gets exactly the rules any client gets.
+- **The official MCP client, not the AI SDK's.** It is tested against this server, keeps results and refusals apart, and has a timeout per call, so the gate wraps one plain call.
+- **Our own events, not the AI SDK's UI stream.** Any front-end can read them, and cart, preview and order come from structured results. The cost: the SDK's chat hook cannot be plugged in directly.
+- **One conversation per user.** No conversation id to manage or guess, but no separate threads.
+- **A word list for yes.** Simple to explain and test; unusual wordings are asked again.
+- **In-memory message limit.** Per user and per process, reset on restart. It does **not** stop someone who creates many users, because `/api/eval/token` is unlimited, so it does not fully protect the Gemini quota. A limit across all users belongs to deployment.
+- **Two-minute lock.** After a crash that user's chat stays busy for up to 2 minutes.
+- **Resend after clear.** Clearing forgets message ids, so an old message can run again.
 
 ## Deployment (planned)
 
@@ -259,7 +390,6 @@ Every tool sets all four hints explicitly. `openWorldHint` is false on all 8, be
 
 Planned, not built yet:
 
-- Genie chat agent
 - Web UI and test logins
 - Evals script
 - Deployment
