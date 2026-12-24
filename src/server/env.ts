@@ -13,6 +13,13 @@ function splitHostnames(value: string): string[] {
     .filter((part) => part.length > 0);
 }
 
+// A blank value in .env means "not set".
+const optionalText = z
+  .string()
+  .trim()
+  .transform((value) => value || undefined)
+  .optional();
+
 const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -32,6 +39,16 @@ const envSchema = z.object({
         .array(z.string().regex(HOSTNAME_RE, `each entry must be a hostname: ${HOSTNAME_HINT}`))
         .min(1, `the list is empty: ${HOSTNAME_HINT}`),
     ),
+  // Genie (the chat agent). Only sending a chat message needs the key and the model.
+  GEMINI_API_KEY: optionalText,
+  GEMINI_MODEL: optionalText,
+  // A second model for when the first one is rate limited or down. Without it there is no fallback.
+  GEMINI_FALLBACK_MODEL: optionalText,
+  // Where Genie finds its tools: our own /mcp endpoint.
+  GENIE_MCP_URL: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim() || undefined : value),
+    z.string().url().default("http://127.0.0.1:3000/mcp"),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;

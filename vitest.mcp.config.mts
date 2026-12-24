@@ -15,7 +15,8 @@ export default defineConfig({
     setupFiles: ["tests/integration/setup.ts"],
     environment: "node",
     // Helpers that read the database (expireToken, order counts) use this URL.
-    env: { DATABASE_URL: testUrl },
+    // The Gemini values are blank so no test can use the real key that .env may hold.
+    env: { DATABASE_URL: testUrl, GEMINI_API_KEY: "", GEMINI_MODEL: "", GEMINI_FALLBACK_MODEL: "" },
     fileParallelism: false,
     testTimeout: 30000,
     hookTimeout: 120000,

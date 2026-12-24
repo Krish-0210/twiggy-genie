@@ -14,7 +14,8 @@ export default defineConfig({
     setupFiles: ["tests/integration/setup.ts"],
     environment: "node",
     // getDb() inside services reads DATABASE_URL, so point it at the test database.
-    env: { DATABASE_URL: testUrl },
+    // The Gemini values are blank so no test can use the real key that .env may hold.
+    env: { DATABASE_URL: testUrl, GEMINI_API_KEY: "", GEMINI_MODEL: "", GEMINI_FALLBACK_MODEL: "" },
     // Test files share one database, so they run one after another.
     fileParallelism: false,
     testTimeout: 20000,

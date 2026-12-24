@@ -1,0 +1,101 @@
+// Genie's error codes and the friendly text for each. They are AppErrors, so handleRoute can
+// turn them into JSON responses, and the chat stream can send the same fields as an event.
+import { APICallError, RetryError, StreamProviderError } from "ai";
+import { AppError } from "@/server/errors";
+
+export const GENIE_ERROR_INFO = {
+  GENIE_NOT_CONFIGURED: {
+    status: 503,
+    message: "Genie is not configured on this server.",
+    nextStep: "Set the Gemini variables in the server's env file, then restart the server.",
+  },
+  CHAT_BUSY: {
+    status: 409,
+    message: "Genie is still answering your last message.",
+    nextStep: "Wait for the reply to finish, then send your message again.",
+  },
+  DUPLICATE_MESSAGE: {
+    status: 409,
+    message: "This message was already received, so it was not run again.",
+    nextStep: "Load the conversation to see the reply. Use a new message_id for a new message.",
+  },
+  CHAT_RATE_LIMITED: {
+    status: 429,
+    message: "You are sending messages too quickly.",
+    nextStep: "Wait a minute, then try again.",
+  },
+  MODEL_RATE_LIMITED: {
+    status: 429,
+    message: "Genie has reached its usage limit for now.",
+    nextStep: "Try again in a minute.",
+  },
+  MODEL_TIMEOUT: {
+    status: 504,
+    message: "Genie took too long to answer.",
+    nextStep: "Try again.",
+  },
+  MODEL_ERROR: {
+    status: 502,
+    message: "Genie could not answer that.",
+    nextStep: "Try again, or say it in a different way.",
+  },
+  STEP_LIMIT: {
+    status: 500,
+    message: "That needed too many steps, so Genie stopped.",
+    nextStep: "Ask for one thing at a time.",
+  },
+  TOOLS_UNAVAILABLE: {
+    status: 503,
+    message: "Genie cannot reach the ordering service right now.",
+    nextStep: "Try again in a moment.",
+  },
+} as const;
+
+export type GenieErrorCode = keyof typeof GENIE_ERROR_INFO;
+
+export function genieError(
+  code: GenieErrorCode,
+  options: { message?: string; retryAfterSeconds?: number } = {},
+): AppError {
+  const info = GENIE_ERROR_INFO[code];
+  return new AppError(info.status, code, options.message ?? info.message, options.retryAfterSeconds, info.nextStep);
+}
+
+// After its own retries the SDK wraps the failure, so look at the last one.
+function unwrap(error: unknown): unknown {
+  return RetryError.isInstance(error) ? error.lastError : error;
+}
+
+function statusOf(error: unknown): number | undefined {
+  if (APICallError.isInstance(error) || StreamProviderError.isInstance(error)) return error.statusCode;
+  return undefined;
+}
+
+// The SDK's time limits end in a DOMException named TimeoutError or AbortError.
+function isTimeout(error: unknown): error is Error {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
+// Turns anything a model call can throw into a friendly error. The provider's own message is
+// dropped on purpose: it can contain request data.
+export function toGenieError(error: unknown): AppError {
+  const cause = unwrap(error);
+  if (cause instanceof AppError) return cause;
+  if (statusOf(cause) === 429) return genieError("MODEL_RATE_LIMITED");
+  if (isTimeout(cause)) return genieError("MODEL_TIMEOUT");
+  return genieError("MODEL_ERROR");
+}
+
+// True when another model may do better: a rate limit, an outage, or no first output in time.
+// A bad key, a bad request or a safety refusal would fail again, so those are false.
+// The caller still has to check that nothing was sent and no tool has run.
+export function canUseFallback(error: unknown): boolean {
+  const cause = unwrap(error);
+  // The SDK names the limit that ran out in the message.
+  if (isTimeout(cause)) return cause.message.startsWith("First chunk timeout");
+
+  const status = statusOf(cause);
+  if (status !== undefined) return status === 429 || status >= 500;
+  // No status at all: the request never got an answer.
+  return APICallError.isInstance(cause) && cause.isRetryable;
+}

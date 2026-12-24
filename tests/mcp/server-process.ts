@@ -67,6 +67,10 @@ export async function startServer(options: { port: number; databaseUrl: string }
       ORDER_STATUS_SPEEDUP: "1",
       MCP_ALLOWED_ORIGIN_HOSTNAMES: "localhost,127.0.0.1,allowed.example",
       NODE_ENV: "production",
+      // Blank, so the server under test never gets the real key from .env.
+      GEMINI_API_KEY: "",
+      GEMINI_MODEL: "",
+      GEMINI_FALLBACK_MODEL: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
