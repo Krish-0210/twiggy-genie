@@ -7,9 +7,17 @@ export const TURN_TIMEOUT_MS = 60_000;
 export const FIRST_OUTPUT_TIMEOUT_MS = 20_000;
 export const MCP_CALL_TIMEOUT_MS = 10_000;
 
+// While a turn runs, the conversation is locked. After this time the lock counts as left behind
+// by a crash. It must be longer than any turn can last: the turn limit, plus one tool call that
+// is still running then, plus saving.
+export const CHAT_LOCK_MS = 120_000;
+
 export const MAX_MESSAGE_CHARS = 1_000;
 export const MAX_MESSAGES_PER_MINUTE = 10;
 
 // How much of the conversation the model gets to see: whole turns, newest first.
 export const HISTORY_MAX_TURNS = 8;
 export const HISTORY_MAX_CHARS = 120_000;
+
+// How many turns the front-end gets when it loads the conversation.
+export const LOAD_MAX_TURNS = 50;

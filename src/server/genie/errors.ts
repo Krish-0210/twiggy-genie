@@ -77,7 +77,22 @@ function statusOf(error: unknown): number | undefined {
   return undefined;
 }
 
-// The SDK's time limits end in a DOMException named TimeoutError or AbortError.
+// What the server log may say about a failure: never the message, it can contain request data.
+export function describeError(error: unknown): string {
+  const cause = unwrap(error);
+  const name = cause instanceof Error ? cause.name : "unknown error";
+  const status = statusOf(cause);
+  return status === undefined ? name : `${name}, status ${status}`;
+}
+
+// The agent's time limits, in the same shape as the SDK's own.
+export const FIRST_OUTPUT_LIMIT = "First chunk";
+
+export function timeoutError(limit: string, ms: number): DOMException {
+  return new DOMException(`${limit} timeout of ${ms}ms exceeded`, "TimeoutError");
+}
+
+// A time limit ends in a DOMException named TimeoutError or AbortError.
 function isTimeout(error: unknown): error is Error {
   return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 }
@@ -97,8 +112,8 @@ export function toGenieError(error: unknown): AppError {
 // The caller still has to check that nothing was sent and no tool has run.
 export function canUseFallback(error: unknown): boolean {
   const cause = unwrap(error);
-  // The SDK names the limit that ran out in the message.
-  if (isTimeout(cause)) return cause.message.startsWith("First chunk timeout");
+  // The message names the limit that ran out.
+  if (isTimeout(cause)) return cause.message.startsWith(`${FIRST_OUTPUT_LIMIT} timeout`);
 
   const status = statusOf(cause);
   if (status !== undefined) return status === 429 || status >= 500;
