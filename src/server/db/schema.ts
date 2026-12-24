@@ -1,5 +1,6 @@
 // Database tables. TypeScript names are camelCase; every column has an explicit snake_case DB name.
 // Money is always a whole number of rupees in an integer column.
+import type { ModelMessage } from "ai";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -7,6 +8,7 @@ import {
   doublePrecision,
   index,
   integer,
+  json,
   jsonb,
   pgEnum,
   pgTable,
@@ -18,10 +20,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { DIETS, VEG_TYPES, type Allergen, type City } from "@/server/domain/constants";
 import type { CartLineSnapshot } from "@/server/domain/pricing";
+import type { GenieEvent } from "@/server/genie/events";
+import type { GateState } from "@/server/genie/gate";
 
 export const dietEnum = pgEnum("diet", DIETS);
 export const vegTypeEnum = pgEnum("veg_type", VEG_TYPES);
 export const cartStatusEnum = pgEnum("cart_status", ["active", "checked_out"]);
+export const chatTurnStatusEnum = pgEnum("chat_turn_status", ["running", "done", "failed"]);
 
 export const users = pgTable(
   "users",
@@ -260,6 +265,57 @@ export const orderItems = pgTable(
     check("order_items_unit_price_not_negative", sql`${table.unitPrice} >= 0`),
     check("order_items_quantity_positive", sql`${table.quantity} > 0`),
     index("order_items_order_id_idx").on(table.orderId),
+  ],
+);
+
+// The chat with Genie: one conversation per user, so there is no conversation id to guess.
+// The json columns of both chat tables are json, not jsonb: json keeps the text exactly as it was
+// saved, and it accepts the escape \u0000, which jsonb refuses and a model could write.
+export const chatConversations = pgTable("chat_conversations", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  // The number of the last turn. It only goes up, also when the chat is cleared.
+  turn: integer("turn").notNull().default(0),
+  // The confirmation rules' memory: the open preview and what is uncertain.
+  gate: json("gate").$type<GateState>().notNull(),
+  // The lock: a turn is running until this time. Null when none is.
+  busyUntil: timestamp("busy_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// One row per turn: the user's message and everything Genie did for it.
+export const chatTurns = pgTable(
+  "chat_turns",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    turn: integer("turn").notNull(),
+    // Chosen by the client, so a message that is sent twice is noticed.
+    messageId: text("message_id").notNull(),
+    userText: text("user_text").notNull(),
+    status: chatTurnStatusEnum("status").notNull().default("running"),
+    reply: text("reply").notNull().default(""),
+    // What the front-end shows again after a reload: every event except the text deltas.
+    events: json("events").$type<GenieEvent[]>().notNull().default([]),
+    // What the model sees again in later turns. Null while the turn has not ended.
+    modelMessages: json("model_messages").$type<ModelMessage[]>(),
+    errorCode: text("error_code"),
+    // The id of the model that answered.
+    model: text("model"),
+    toolCalls: integer("tool_calls").notNull().default(0),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    durationMs: integer("duration_ms"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("chat_turns_user_turn_unique").on(table.userId, table.turn),
+    unique("chat_turns_user_message_unique").on(table.userId, table.messageId),
   ],
 );
 

@@ -15,6 +15,13 @@
       "when": 1798051818832,
       "tag": "0001_stage2_cart_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798138290320,
+      "tag": "0002_stage4_chat",
+      "breakpoints": true
     }
   ]
 }
