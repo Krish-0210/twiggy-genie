@@ -1,11 +1,37 @@
 import { z } from "zod";
 
+// A bare hostname (twiggy.example.com, localhost) or a bracketed IPv6 address ([::1]).
+// No scheme, port, path or wildcard.
+const HOSTNAME_RE = /^(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)$/;
+const HOSTNAME_HINT = "use bare hostnames such as twiggy.example.com, with no scheme, port or path";
+
+// "a, b ,," -> ["a", "b"]
+function splitHostnames(value: string): string[] {
+  return value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
 const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   // Demo speed-up for the order status simulator. It divides every stage time: 60 makes a
   // 40-minute ETA deliver in 40 seconds. A whole number keeps the stage comparison exact.
   ORDER_STATUS_SPEEDUP: z.coerce.number().int().min(1).max(3600).default(1),
+  // Hostnames a browser Origin header may have on /mcp, comma-separated. Hostnames only,
+  // because the SDK's Origin check ignores ports. A request with no Origin header always
+  // passes (non-browser MCP clients send none). At deployment, add the live domain here,
+  // with no code change.
+  MCP_ALLOWED_ORIGIN_HOSTNAMES: z
+    .string()
+    .default("localhost,127.0.0.1,[::1]")
+    .transform(splitHostnames)
+    .pipe(
+      z
+        .array(z.string().regex(HOSTNAME_RE, `each entry must be a hostname: ${HOSTNAME_HINT}`))
+        .min(1, `the list is empty: ${HOSTNAME_HINT}`),
+    ),
 });
 
 export type Env = z.infer<typeof envSchema>;

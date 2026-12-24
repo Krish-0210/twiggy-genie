@@ -3,6 +3,7 @@
 import type { NextRequest, NextResponse } from "next/server";
 import type { User } from "@/server/db/schema";
 import { unauthorized } from "@/server/errors";
+import { parseBearerHeader } from "@/server/lib/bearer";
 import { TOKEN_TTL_DAYS } from "@/server/lib/token";
 import { getUserByToken } from "@/server/services/auth";
 
@@ -11,14 +12,10 @@ export const AUTH_COOKIE = "twiggy_token";
 // A Bearer header (MCP clients, eval tests) wins over the cookie (the browser).
 // An Authorization header that is not "Bearer <token>" (blank token, or another scheme
 // such as Basic) is rejected with 401 instead of being treated as anonymous, so a client
-// with a broken header never silently loses its diet and allergen rules.
+// with a broken header never silently loses its diet and allergen rules (parseBearerHeader).
 export function getRequestToken(request: NextRequest): string | null {
-  const header = request.headers.get("authorization");
-  if (header !== null) {
-    const match = header.match(/^Bearer\s+(\S+)\s*$/i);
-    if (!match) throw unauthorized("Authorization header must be: Bearer <token>");
-    return match[1];
-  }
+  const bearer = parseBearerHeader(request.headers.get("authorization"));
+  if (bearer !== null) return bearer;
   // An empty cookie (for example one just cleared by log out) counts as no cookie.
   const cookie = request.cookies.get(AUTH_COOKIE)?.value;
   return cookie ? cookie : null;
