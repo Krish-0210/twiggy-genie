@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { FailureLimiter, loginLimiterKey } from "@/server/lib/rate-limit";
+import { FailureLimiter, loginLimiterKey, SlidingWindowLimiter } from "@/server/lib/rate-limit";
 
 const WINDOW_MS = 15 * 60_000;
 
@@ -44,5 +44,56 @@ describe("FailureLimiter", () => {
   test("loginLimiterKey lowercases the email and handles a missing ip", () => {
     expect(loginLimiterKey(null, "A@X.com")).toBe("unknown:a@x.com");
     expect(loginLimiterKey("1.2.3.4", "a@x.com")).toBe("1.2.3.4:a@x.com");
+  });
+});
+
+describe("SlidingWindowLimiter", () => {
+  const MINUTE_MS = 60_000;
+
+  function makeSliding(max: number, maxKeys?: number) {
+    let t = 0;
+    const limiter = new SlidingWindowLimiter(max, MINUTE_MS, () => t, maxKeys);
+    return { limiter, setTime: (value: number) => (t = value) };
+  }
+
+  test("refuses the hit after the last allowed one, and says how long to wait", () => {
+    const { limiter, setTime } = makeSliding(2);
+    expect(limiter.hit("a")).toBe(0);
+    setTime(20_000);
+    expect(limiter.hit("a")).toBe(0);
+    setTime(20_500);
+    expect(limiter.hit("a")).toBe(40); // the first hit ends at 60 s
+    expect(limiter.hit("b")).toBe(0); // another key is not affected
+  });
+
+  test("waiting that long helps, even when refused hits came in between", () => {
+    const { limiter, setTime } = makeSliding(1);
+    limiter.hit("a");
+    for (let second = 1; second < 60; second++) {
+      setTime(second * 1000);
+      expect(limiter.hit("a")).toBe(60 - second);
+    }
+    setTime(MINUTE_MS);
+    expect(limiter.hit("a")).toBe(0);
+  });
+
+  test("no double share around the end of a minute", () => {
+    const { limiter, setTime } = makeSliding(2);
+    setTime(59_000);
+    limiter.hit("a");
+    limiter.hit("a");
+    setTime(61_000);
+    expect(limiter.hit("a")).toBe(58);
+  });
+
+  test("remembers no more than the given number of keys, and forgets the oldest first", () => {
+    const { limiter, setTime } = makeSliding(1, 2);
+    for (const [index, key] of ["a", "b", "c"].entries()) {
+      setTime(index);
+      limiter.hit(key);
+    }
+    expect(limiter.hit("b")).toBeGreaterThan(0);
+    expect(limiter.hit("c")).toBeGreaterThan(0);
+    expect(limiter.hit("a")).toBe(0); // was forgotten
   });
 });

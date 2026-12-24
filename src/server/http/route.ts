@@ -45,3 +45,20 @@ export async function readJsonBody(request: Request): Promise<unknown> {
     throw badRequest("Request body must be JSON");
   }
 }
+
+// The same, but stops reading as soon as the body is larger than maxBytes.
+export async function readSmallJsonBody(request: Request, maxBytes: number): Promise<unknown> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of request.body ?? []) {
+      size += chunk.byteLength;
+      if (size > maxBytes) break; // leaving the loop cancels the rest of the body
+      chunks.push(chunk);
+    }
+    if (size <= maxBytes) return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw badRequest("Request body must be JSON");
+  }
+  throw new AppError(413, "BODY_TOO_LARGE", `Request body must not be larger than ${maxBytes} bytes`);
+}

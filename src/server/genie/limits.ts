@@ -13,6 +13,9 @@ export const MCP_CALL_TIMEOUT_MS = 10_000;
 export const CHAT_LOCK_MS = 120_000;
 
 export const MAX_MESSAGE_CHARS = 1_000;
+// The whole request body, checked before it is parsed. JSON may need 6 bytes for one character
+// ("\u0928"), so the longest message still fits.
+export const MAX_CHAT_BODY_BYTES = 16_384;
 export const MAX_MESSAGES_PER_MINUTE = 10;
 
 // How much of the conversation the model gets to see: whole turns, newest first.
