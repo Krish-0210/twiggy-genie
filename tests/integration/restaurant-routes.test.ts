@@ -51,6 +51,15 @@ describe("GET /api/restaurants", () => {
     expect((await search("?veg=maybe")).status).toBe(400);
   });
 
+  it("pages with offset, and rejects a bad offset with 400", async () => {
+    expect((await search("?offset=-1")).status).toBe(400);
+    expect((await search("?offset=abc")).status).toBe(400);
+    const { status, json } = await search("?offset=2&limit=2");
+    expect(status).toBe(200);
+    expect(json.offset).toBe(2);
+    expect(json.restaurants).toHaveLength(2);
+  });
+
   it("rejects an unknown query key and names it", async () => {
     const { status, json } = await search("?max_prise=300");
     expect(status).toBe(400);
@@ -143,6 +152,14 @@ describe("GET /api/restaurants/[id]/menu", () => {
   it("returns 404 for an unknown restaurant and 400 for a bad id", async () => {
     expect((await menu("R999")).status).toBe(404);
     expect((await menu("xyz")).status).toBe(400);
+  });
+
+  it("rejects a menu limit of 0 and pages with offset", async () => {
+    expect((await menu("R001", "?limit=0")).status).toBe(400);
+    const { status, json } = await menu("R001", "?limit=5&offset=5");
+    expect(status).toBe(200);
+    expect(json.dishes).toHaveLength(5);
+    expect(json.next_offset).toBe(10);
   });
 
   it("rejects an unknown query key", async () => {

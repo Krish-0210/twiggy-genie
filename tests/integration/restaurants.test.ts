@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/server/db";
 import { dishes, restaurants, type Dish, type Restaurant } from "@/server/db/schema";
 import { CITY_CENTRES } from "@/server/domain/cities";
-import type { Allergen, City, Diet } from "@/server/domain/constants";
+import { ALLERGENS, type Allergen, type City, type Diet } from "@/server/domain/constants";
 import { etaMinutes, haversineKm } from "@/server/domain/eta";
 import { UNTRUSTED_NOTICE } from "@/server/domain/untrusted";
 import { AppError } from "@/server/errors";
@@ -388,7 +388,12 @@ describe("searchRestaurants: other filters", () => {
   it("explains a cuisine with no restaurants in the city", async () => {
     // A made-up cuisine, so nothing can match it.
     const result = await search({ city: "Hyderabad", cuisine: "Klingon" });
-    expect(result.empty_reason).toEqual({ filter: "cuisine", message: "No Klingon restaurants in Hyderabad." });
+    expect(result.empty_reason).toEqual({
+      filter: "cuisine",
+      message: "No Klingon restaurants in Hyderabad.",
+      relax_filter: "cuisine",
+      suggestion: "Try again without the cuisine filter, or loosen it.",
+    });
   });
 
   it("uses a default limit of 10, and total_matches counts before the limit", async () => {
@@ -526,5 +531,91 @@ describe("getMenu", () => {
 
   it("throws not found for an unknown restaurant", async () => {
     await expectAppError(menu({ restaurant_id: "R999" }), 404, "NOT_FOUND");
+  });
+});
+
+describe("searchRestaurants: paging and relax hints", () => {
+  const viewer = viewerAt("Bengaluru", "nonveg");
+
+  it("pages with offset and next_offset, and the last page has next_offset null", async () => {
+    const page1 = await search({ limit: 2 }, viewer);
+    expect(page1.restaurants).toHaveLength(2);
+    expect(page1.offset).toBe(0);
+    expect(page1.next_offset).toBe(2);
+    const page2 = await search({ limit: 2, offset: 2 }, viewer);
+    expect(page2.restaurants).toHaveLength(2);
+    for (const id of ids(page2)) expect(ids(page1)).not.toContain(id);
+
+    const total = page1.total_matches;
+    const lastOffset = Math.floor((total - 1) / 2) * 2;
+    const last = await search({ limit: 2, offset: lastOffset }, viewer);
+    expect(last.next_offset).toBeNull();
+    expect(last.restaurants.length).toBeGreaterThan(0);
+  });
+
+  it("an offset past the end gives an empty page with no empty_reason", async () => {
+    const first = await search({ limit: 2 }, viewer);
+    const result = await search({ limit: 2, offset: 1000 }, viewer);
+    expect(result.restaurants).toEqual([]);
+    expect(result.next_offset).toBeNull();
+    expect(result.empty_reason).toBeNull();
+    expect(result.total_matches).toBe(first.total_matches);
+  });
+
+  it("a veg soy user in Delhi searching Chinese is told to relax the cuisine, not the allergen", async () => {
+    const result = await search({ cuisine: "Chinese" }, viewerAt("Delhi", "veg", ["soy"]));
+    expect(result.empty_reason?.filter).toBe("allergen");
+    expect(result.empty_reason?.relax_filter).toBe("cuisine");
+  });
+
+  it("unmatched search words suggest relaxing q", async () => {
+    const result = await search({ q: "zzzz" }, viewer);
+    expect(result.empty_reason?.relax_filter).toBe("q");
+  });
+});
+
+describe("getMenu: paging, ordering facts and empty reason", () => {
+  it("pages the menu and counts every visible dish", async () => {
+    const viewer = viewerAt("Bengaluru", "nonveg");
+    const result = await menu({ restaurant_id: "R001", limit: 10 }, viewer);
+    expect(result.dishes).toHaveLength(10);
+    expect(result.next_offset).toBe(10);
+    expect(result.total_dishes).toBe(25);
+    expect(result.limit).toBe(10);
+    expect(result.ordering).toEqual({ can_order: true, code: null, reason: null });
+    expect(result.empty_reason).toBeNull();
+    const last = await menu({ restaurant_id: "R001", limit: 10, offset: 20 }, viewer);
+    expect(last.dishes).toHaveLength(5);
+    expect(last.next_offset).toBeNull();
+  });
+
+  it("a closed restaurant cannot take orders", async () => {
+    const result = await menu({ restaurant_id: "R013" }, viewerAt("Bengaluru", "nonveg"));
+    expect(result.ordering?.can_order).toBe(false);
+    expect(result.ordering?.code).toBe("RESTAURANT_CLOSED");
+  });
+
+  it("another city still shows the filtered menu but cannot take orders", async () => {
+    const viewer = viewerAt("Bengaluru", "nonveg", ["peanut"]);
+    const result = await menu({ restaurant_id: "R041" }, viewer);
+    expect(result.ordering?.can_order).toBe(false);
+    expect(result.ordering?.code).toBe("RESTAURANT_IN_OTHER_CITY");
+    expect(result.ordering?.reason).toContain("Pune");
+    expect(result.total_dishes).toBeGreaterThan(0);
+    for (const dish of result.dishes) expect(dish.allergens).not.toContain("peanut");
+  });
+
+  it("an anonymous caller has no ordering fact", async () => {
+    expect((await menu({ restaurant_id: "R001" })).ordering).toBeNull();
+  });
+
+  it("a menu where every dish is hidden explains why", async () => {
+    // Jain diet plus all allergens hides every dish of R013 (Bengaluru).
+    const viewer = viewerAt("Bengaluru", "jain", [...ALLERGENS]);
+    const result = await menu({ restaurant_id: "R013" }, viewer);
+    expect(result.total_dishes).toBe(0);
+    expect(result.empty_reason).toBe(
+      "No dish on this menu fits the user's diet and allergens. Try another restaurant.",
+    );
   });
 });

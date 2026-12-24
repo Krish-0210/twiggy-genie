@@ -25,6 +25,8 @@ export const searchInputSchema = z
     // When true, return only restaurants that take orders.
     is_open: z.boolean().optional(),
     limit: z.number().int().min(1).max(50).default(10),
+    // How many restaurants to skip. Use next_offset from the previous result.
+    offset: z.number().int().min(0).max(1000).default(0),
   })
   .refine(
     (input) =>
@@ -32,10 +34,16 @@ export const searchInputSchema = z
     { message: "min_spice must not be greater than max_spice", path: ["min_spice"] },
   );
 
+// The default limit returns the whole menu (each restaurant has 25 dishes), so REST callers
+// that send no limit get the same data as before.
+export const MENU_MAX_LIMIT = 50;
+
 export const menuInputSchema = z.strictObject({
   restaurant_id: z.string().regex(/^R\d+$/, "Restaurant id must look like R001"),
   diet: dietSchema.optional(),
   exclude_allergens: allergenListSchema.optional(),
+  limit: z.number().int().min(1).max(MENU_MAX_LIMIT).default(MENU_MAX_LIMIT),
+  offset: z.number().int().min(0).max(1000).default(0),
 });
 
 export type SearchInput = z.output<typeof searchInputSchema>;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cartLineRefusal, dishRefusal, nextQuantity } from "@/server/domain/cart-rules";
+import { cartLineRefusal, dishRefusal, nextQuantity, restaurantRefusal } from "@/server/domain/cart-rules";
 
 const dish = {
   id: "D0001",
@@ -10,6 +10,15 @@ const dish = {
 };
 const restaurant = { id: "R001", name: "Chaat Hub 1", city: "Bengaluru" as const, isOpen: true };
 const user = { city: "Bengaluru" as const, diet: "nonveg" as const, allergens: [] as ("peanut" | "gluten" | "egg")[] };
+
+describe("restaurantRefusal", () => {
+  test("city comes first, then closed, then null", () => {
+    const both = { ...restaurant, city: "Pune" as const, isOpen: false };
+    expect(restaurantRefusal(both, user)?.code).toBe("RESTAURANT_IN_OTHER_CITY");
+    expect(restaurantRefusal({ ...restaurant, isOpen: false }, user)?.code).toBe("RESTAURANT_CLOSED");
+    expect(restaurantRefusal(restaurant, user)).toBeNull();
+  });
+});
 
 describe("dishRefusal", () => {
   test("an ok dish gives null", () => {

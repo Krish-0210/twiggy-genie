@@ -8,13 +8,12 @@ import { acceptsOrders } from "./hours";
 
 export type Refusal = { code: ErrorCode; message: string };
 
-// Returns the first rule the dish breaks, or null when it can be ordered.
-export function dishRefusal(
-  dish: { id: string; name: string; vegType: VegType; jainFriendly: boolean; allergens: Allergen[] },
+// The city and open rules for a restaurant. The menu and the cart use this same rule, so
+// "can this user order here?" has one answer everywhere. City is checked first, then open.
+export function restaurantRefusal(
   restaurant: { id: string; name: string; city: City; isOpen: boolean },
-  user: { city: City; diet: Diet; allergens: Allergen[] },
+  user: { city: City },
 ): Refusal | null {
-  // Order of checks: 1) city, 2) open, 3) allergen, 4) diet. The first failure wins.
   if (restaurant.city !== user.city) {
     return {
       code: "RESTAURANT_IN_OTHER_CITY",
@@ -27,6 +26,19 @@ export function dishRefusal(
       message: `${restaurant.name} (${restaurant.id}) is not taking orders right now.`,
     };
   }
+  return null;
+}
+
+// Returns the first rule the dish breaks, or null when it can be ordered.
+export function dishRefusal(
+  dish: { id: string; name: string; vegType: VegType; jainFriendly: boolean; allergens: Allergen[] },
+  restaurant: { id: string; name: string; city: City; isOpen: boolean },
+  user: { city: City; diet: Diet; allergens: Allergen[] },
+): Refusal | null {
+  // Order of checks: 1) city, 2) open (both in restaurantRefusal), 3) allergen, 4) diet.
+  // The first failure wins.
+  const restaurantProblem = restaurantRefusal(restaurant, user);
+  if (restaurantProblem) return restaurantProblem;
   const check = checkDish(dish, user);
   if (check.allergenConflicts.length > 0) {
     return {

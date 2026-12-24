@@ -17,8 +17,10 @@ import {
 } from "@/server/domain/diet";
 import { etaMinutes, haversineKm, roundKm } from "@/server/domain/eta";
 import { runFunnel, type FunnelStep } from "@/server/domain/funnel";
+import { restaurantRefusal } from "@/server/domain/cart-rules";
 import { isWithinListedHours } from "@/server/domain/hours";
 import { compareSearchResults } from "@/server/domain/ranking";
+import { relaxSuggestion } from "@/server/domain/relax";
 import { UNTRUSTED_NOTICE, wrapUntrusted } from "@/server/domain/untrusted";
 import { AppError, notFound } from "@/server/errors";
 import type { MenuInput, SearchInput } from "@/server/schemas/search";
@@ -224,7 +226,10 @@ export async function searchRestaurants(input: SearchInput, viewer: Viewer | nul
   // 7. Sort: open first, then rating descending, then id ascending.
   const sortedGroups = [...groups.values()].sort((a, b) => compareSearchResults(a.restaurant, b.restaurant));
 
-  const results = sortedGroups.slice(0, input.limit).map((group) => {
+  // Page with offset and limit. next_offset is null on the last page.
+  const pageGroups = sortedGroups.slice(input.offset, input.offset + input.limit);
+  const nextOffset = input.offset + pageGroups.length < sortedGroups.length ? input.offset + pageGroups.length : null;
+  const results = pageGroups.map((group) => {
     // Best dishes first: dish rating descending, then dish id ascending.
     const bestPairs = [...group.pairs].sort((a, b) => {
       if (a.dish.rating !== b.dish.rating) return b.dish.rating - a.dish.rating;
@@ -242,12 +247,15 @@ export async function searchRestaurants(input: SearchInput, viewer: Viewer | nul
   });
 
   // 8. Explain an empty result by the first filter that left nothing.
+  //    The relax hint never names the city, open, diet or allergen filters (domain/relax.ts).
+  const setFilters = steps.filter((step) => step.keep !== null).map((step) => step.filter);
   const emptyReason =
     funnel.firstEmptyStep === null
       ? null
       : {
           filter: funnel.firstEmptyStep,
           message: emptyReasonMessage(funnel.firstEmptyStep, { input, city, profile }),
+          ...relaxSuggestion(funnel.firstEmptyStep, setFilters),
         };
 
   // 9. Return. Undefined filters are left out of the JSON.
@@ -270,6 +278,8 @@ export async function searchRestaurants(input: SearchInput, viewer: Viewer | nul
       limit: input.limit,
     },
     total_matches: sortedGroups.length,
+    offset: input.offset,
+    next_offset: nextOffset,
     empty_reason: emptyReason,
     filter_counts: funnel.counts,
     restaurants: results,
@@ -301,12 +311,37 @@ export async function getMenu(input: MenuInput, viewer: Viewer | null, now: Date
     hidden = filtered.hidden;
   }
 
+  // Page the visible dishes. next_offset is null on the last page.
+  const pageDishes = visibleDishes.slice(input.offset, input.offset + input.limit);
+  const nextOffset = input.offset + pageDishes.length < visibleDishes.length ? input.offset + pageDishes.length : null;
+
+  // Can this user order here? Same city and open rule as the cart. The menu is still shown
+  // when the answer is no. Anonymous callers have no city, so no answer.
+  const refusal = viewer ? restaurantRefusal(restaurant, viewer) : null;
+  const ordering = viewer
+    ? { can_order: refusal === null, code: refusal?.code ?? null, reason: refusal?.message ?? null }
+    : null;
+
+  let emptyReason: string | null = null;
+  if (visibleDishes.length === 0) {
+    emptyReason =
+      hidden.total > 0
+        ? "No dish on this menu fits the user's diet and allergens. Try another restaurant."
+        : "This restaurant has no dishes.";
+  }
+
   const distanceKm = haversineKm(originFor(viewer, restaurant), restaurant);
   return {
     notice: UNTRUSTED_NOTICE,
     restaurant: toRestaurantJson(restaurant, distanceKm, now),
-    dishes: visibleDishes.map((dish) => toDishJson(dish, etaMinutes(dish.prepMinutes, distanceKm))),
+    ordering,
+    dishes: pageDishes.map((dish) => toDishJson(dish, etaMinutes(dish.prepMinutes, distanceKm))),
     hidden,
     filtered_for: profile ? { diet: profile.diet, allergens: profile.allergens } : null,
+    total_dishes: visibleDishes.length,
+    offset: input.offset,
+    limit: input.limit,
+    next_offset: nextOffset,
+    empty_reason: emptyReason,
   };
 }

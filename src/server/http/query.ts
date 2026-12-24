@@ -1,6 +1,6 @@
 // Turns URL query strings into the objects the strict search schemas expect.
 // Done by hand because z.coerce.boolean treats the text "false" as true.
-const NUMBER_KEYS = ["max_price", "max_price_band", "min_rating", "max_eta", "min_spice", "max_spice", "limit"];
+const NUMBER_KEYS = ["max_price", "max_price_band", "min_rating", "max_eta", "min_spice", "max_spice", "limit", "offset"];
 const BOOLEAN_KEYS = ["veg", "is_open"];
 
 export function queryToInput(searchParams: URLSearchParams): Record<string, unknown> {
