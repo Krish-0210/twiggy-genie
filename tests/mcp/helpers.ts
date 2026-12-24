@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { expect, inject } from "vitest";
 import { getDb } from "@/server/db";
 import { accessTokens } from "@/server/db/schema";
-import { nextStepFor } from "@/server/errors";
+import { ERROR_INFO, nextStepFor, type ErrorCode } from "@/server/errors";
 import { hashToken } from "@/server/lib/token";
 import { formatToolErrorText } from "@/server/mcp/results";
 
@@ -176,8 +176,31 @@ export async function call(client: Client, name: string, args: Record<string, un
 }
 
 // The exact text a tool error must have (see "Tool error text format" in the plan).
+// Without a nextStep, a code from ERROR_INFO expects its default next step (as refuse() gives
+// it), and any other code expects its fallback next step.
 export function expectedErrorText(code: string, message: string, nextStep?: string): string {
-  return formatToolErrorText(code, message, nextStepFor(code, nextStep));
+  const defaultNextStep = Object.hasOwn(ERROR_INFO, code) ? ERROR_INFO[code as ErrorCode].nextStep : undefined;
+  return formatToolErrorText(code, message, nextStepFor(code, nextStep ?? defaultNextStep));
+}
+
+const SERVER_INFO_META_KEY = "io.modelcontextprotocol/serverInfo";
+
+// A tool error is exactly one text block with that exact text, and nothing else carries it:
+// no structuredContent and no _meta of ours. The modern protocol (2026-07-28) stamps the
+// server's name and version into the _meta of every result; that is the SDK's own protocol
+// field, so for the modern era _meta must be exactly that and nothing more.
+export function expectToolErrorResult(result: ToolCallResult, expectedText: string, era: Era): void {
+  expect(result.isError).toBe(true);
+  const raw = result.raw as { content: unknown[]; structuredContent?: unknown; _meta?: unknown };
+  expect(raw.content).toHaveLength(1);
+  expect(raw.structuredContent).toBeUndefined();
+  if (era === "modern") {
+    expect(raw._meta).toEqual({ [SERVER_INFO_META_KEY]: { name: "twiggy", version: "1.0.0" } });
+  } else {
+    expect(raw._meta).toBeUndefined();
+  }
+  expect(result.text).toBe(expectedText);
+  expectNoLeak(result.text);
 }
 
 export function parseToolError(text: string): { code: string; message: string; next_step: string } {
