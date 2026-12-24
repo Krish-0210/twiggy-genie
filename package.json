@@ -22,7 +22,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
-    "genie:chat": "tsx scripts/genie-chat.ts"
+    "genie:chat": "tsx scripts/genie-chat.ts",
+    "genie:try": "tsx scripts/genie-try.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "4.0.149",
