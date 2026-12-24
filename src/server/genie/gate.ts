@@ -219,7 +219,7 @@ export function unexpiredPreview(state: GateState, now: Date): OpenPreview | nul
 // Words and phrases that say yes, in English and Hinglish.
 const YES_PHRASES = [
   ...["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "confirmed", "proceed"],
-  ...["go ahead", "do it", "place it", "place the order", "place my order", "place order", "order it"],
+  ...["go ahead", "do it", "place it", "place the order", "place my order", "place this order", "place order", "order it"],
   ...["haan", "han", "haa", "ha", "ji haan", "theek hai", "thik hai", "bilkul", "pakka"],
   ...["kar do", "kardo", "kr do", "krdo", "kar dijiye", "order kar do"],
 ];
@@ -227,7 +227,7 @@ const YES_PHRASES = [
 // Polite or empty words that may stand next to a yes, but are not a yes on their own.
 const FILLER_WORDS = [
   ...["please", "pls", "now", "it", "the", "this", "my", "order", "and"],
-  ...["ji", "bhai", "yaar", "thanks", "thank", "you", "great", "perfect"],
+  ...["ji", "bhai", "yaar", "thanks", "great", "perfect"],
 ];
 
 const YES = new Set(YES_PHRASES.map(squeeze));
@@ -240,7 +240,8 @@ const LONGEST_PHRASE = 3; // words in "place the order"
 export function isClearYes(message: string): boolean {
   // "?" and every other sign not listed here stays in its word, so that word is on no list.
   const cleaned = squeeze(message.toLowerCase()).replace(/[.,!;:'"‘’“”…–—-]/g, " ");
-  const words = cleaned.split(/\s+/).filter((word) => word !== "");
+  // "you" is filler only in "thank you": "you sure" is a question.
+  const words = cleaned.trim().replace(/\bthank\s+you\b/g, "thanks").split(/\s+/);
   // "ha" is a yes, but "ha ha" is laughter.
   if (words.join(" ").includes("ha ha")) return false;
 

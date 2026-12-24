@@ -485,7 +485,7 @@ Each event is one server-sent event: an `event:` line with the type, a `data:` l
 Rules for a front-end:
 
 - To confirm, send the user's own words (for example "yes") as a new message. The server has no "confirm" request. Only a short, clear yes in English or Hinglish is accepted (see [the yes check](ARCHITECTURE.md#the-turn-gate)).
-- Ask for a yes on `confirmation_request`, not on `order_preview`. It comes at the end of a successful turn that made the preview (`order`), or in which the server first asked the extra question above Rs 2,000 (`high_value`). A failed turn drops the preview, even if `order_preview` was already sent.
+- Ask for a yes on `confirmation_request`, not on `order_preview`. It comes at the end of a successful turn that made the preview (`order`), or in which the server first asked the extra question above Rs 2,000 (`high_value`). A failed turn drops the preview, even if `order_preview` was already sent. It is not sent again after an unclear reply such as "ok wait", so keep your confirm button until `expires_at`, a cart change, a new preview or a failed turn.
 - Take "the order is placed" from `order_updated`, not from the reply text.
 - `model` in `done` is the model that answered, or null when none did.
 - The stream holds no token, key, model reasoning or raw error.

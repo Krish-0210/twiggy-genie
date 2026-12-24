@@ -379,7 +379,7 @@ describe("isClearYes", () => {
     ...["kar do", "kardo", "kar dijiye", "order kar do"],
     ...["YES", "  Yes!  ", "yesss", "haaan", "okkk", "Yes, please.", "ok, thank you", "haan ji", "haan bhai, kar do"],
     ...["yes, place the order now", "“yes”", "go-ahead", "yes\nplace it", "kar do kar do", "yes and place it"],
-    ...["place order", "place my order please", "haan kr do", "confirm my order"],
+    ...["place order", "place my order please", "haan kr do", "confirm my order", "yes, place this order"],
   ];
 
   const notYes = [
@@ -393,7 +393,7 @@ describe("isClearYes", () => {
     // Waiting or unsure
     ...["ok wait", "ruko", "haan ruko", "maybe", "hmm", "ha ha", "haha ok", "ok ha ha", "yes :("],
     // A question
-    ...["yes?", "ok ?", "yes？", "what's the ETA?", "is it ok", "kar do?"],
+    ...["you sure", "you ok", "yes?", "ok ?", "yes？", "what's the ETA?", "is it ok", "kar do?"],
     // A change or a number
     ...["yes but make it two", "haan ek aur naan", "yes 2", "ok 2x", "yes with extra naan", "ok remove the naan"],
     ...["place order for two", "place my order later", "yes, to my office", "haan lekin kam spicy", "place the order for two", "do it tomorrow"],

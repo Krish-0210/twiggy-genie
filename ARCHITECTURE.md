@@ -308,7 +308,7 @@ It cannot make sure that:
 
 - **the user meant it.** A yes is a word check, not proof of understanding. A "yes" that answers a different question Genie asked after the preview still counts;
 - **the preview was written out** in the reply. The `order_preview` event comes from code, so a front-end can show it without relying on the model;
-- **a swap in other words** ("give me something milder") keeps the old dish. Only the prompt covers it. Even with the listed words, code checks that *some* dish was added first, not that it is the right one;
+- **a swap in other words** ("give me something milder"), or one finished in a later message ("swap the paneer", then "lemon rice"), keeps the old dish. The code looks only at the current message, so only the prompt covers these. Even with the listed words, code checks that *some* dish was added first, not that it is the right one;
 - **the user agreed to empty the cart.** The server needs `replace_cart: true`, but the model sets it;
 - **cancelling was asked for.** There is no code rule; only the prompt says to cancel when asked;
 - **the answer is good or true.** Which dish is picked, whether a question is asked, and whether the text matches what happened all depend on the model. Trust the events over the text.
