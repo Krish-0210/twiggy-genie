@@ -90,12 +90,15 @@ describe("a successful preview", () => {
     expect(preview.expires_in_seconds).toBe(600);
     // No fee field of any kind, and no restaurant text.
     expect(Object.keys(preview).sort()).toEqual([
+      "budget_message",
       "confirmation_id",
+      "default_budget",
       "delivery_address",
       "eta_minutes",
       "expires_at",
       "expires_in_seconds",
       "items",
+      "over_budget",
       "requires_extra_confirmation",
       "restaurant",
       "total",
@@ -275,6 +278,22 @@ describe("warnings", () => {
     const high = await makeUser({ budget: 5000 });
     await add(high.user.id, "D0001", 2);
     expect((await previewOrder(high.user.id, now)).warnings).toEqual([]);
+  });
+
+  it("returns the budget fields: a message when over, null when not", async () => {
+    const low = await makeUser({ budget: 500 });
+    await add(low.user.id, "D0001", 2);
+    const over = await previewOrder(low.user.id, now);
+    expect(over.default_budget).toBe(500);
+    expect(over.over_budget).toBe(true);
+    expect(over.budget_message).toBe("Total Rs 686 is above your default budget of Rs 500.");
+
+    const under = await makeUser({ budget: 500 });
+    await add(under.user.id, "D0001", 1);
+    const within = await previewOrder(under.user.id, now);
+    expect(within.default_budget).toBe(500);
+    expect(within.over_budget).toBe(false);
+    expect(within.budget_message).toBeNull();
   });
 });
 

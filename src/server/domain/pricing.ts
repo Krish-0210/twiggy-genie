@@ -35,3 +35,11 @@ export function isOverBudget(total: number, budget: number): boolean {
 export function formatRupees(amount: number): string {
   return `Rs ${amount.toLocaleString("en-IN")}`;
 }
+
+// The one over-budget message, used by the cart, the preview warning and the tool text.
+// The budget is a warning only: nothing is ever refused because of it (stage 2 rule,
+// confirmed for stage 3).
+export function overBudgetMessage(total: number, budget: number): string | null {
+  if (!isOverBudget(total, budget)) return null;
+  return `Total ${formatRupees(total)} is above your default budget of ${formatRupees(budget)}.`;
+}

@@ -11,7 +11,7 @@ import { carts, orderItems, orderPreviews, orders } from "@/server/db/schema";
 import { cartLineRefusal, dishRefusal, nextQuantity } from "@/server/domain/cart-rules";
 import { CONFIRMATION_TTL_MINUTES, HIGH_VALUE_THRESHOLD } from "@/server/domain/constants";
 import { cartEtaMinutes, haversineKm } from "@/server/domain/eta";
-import { cartTotal, formatRupees, isHighValue, isOverBudget } from "@/server/domain/pricing";
+import { cartTotal, formatRupees, isHighValue, isOverBudget, overBudgetMessage } from "@/server/domain/pricing";
 import { getEnv } from "@/server/env";
 import { refuse } from "@/server/errors";
 import { cartHash } from "@/server/lib/cart-hash";
@@ -101,11 +101,9 @@ export async function previewOrder(userId: string, now: Date = new Date()) {
 
     // 7. Warnings: information only, never a refusal.
     const warnings: PreviewWarning[] = [];
-    if (isOverBudget(total, user.defaultBudget)) {
-      warnings.push({
-        code: "OVER_BUDGET",
-        message: `Total ${formatRupees(total)} is above your default budget of ${formatRupees(user.defaultBudget)}.`,
-      });
+    const budgetMessage = overBudgetMessage(total, user.defaultBudget);
+    if (budgetMessage !== null) {
+      warnings.push({ code: "OVER_BUDGET", message: budgetMessage });
     }
     if (isHighValue(total)) {
       warnings.push({
@@ -125,6 +123,9 @@ export async function previewOrder(userId: string, now: Date = new Date()) {
       eta_minutes: etaMinutes,
       warnings,
       requires_extra_confirmation: isHighValue(total),
+      default_budget: user.defaultBudget,
+      over_budget: isOverBudget(total, user.defaultBudget),
+      budget_message: budgetMessage,
     };
   });
 }

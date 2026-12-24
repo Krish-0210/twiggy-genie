@@ -124,6 +124,24 @@ export const ERROR_INFO = {
 
 export type ErrorCode = keyof typeof ERROR_INFO;
 
+// Next steps for codes that have no default one (stage 1 codes and the tool-only codes).
+// REST responses are unchanged (handleRoute does not use this); tools always need a next step.
+export const FALLBACK_NEXT_STEPS: Record<string, string> = {
+  NOT_FOUND: "Check the id. Restaurant ids must come from search_restaurants results.",
+  CITY_MISMATCH:
+    "Search without a city: the user's profile city is always used. To order in another city the user must change their profile city first.",
+  VALIDATION_ERROR: "Fix the arguments as the message says, then call the tool again.",
+  BAD_REQUEST: "Fix the arguments as the message says, then call the tool again.",
+  UNAUTHORIZED: "Get a new token with POST /api/eval/token or by logging in, then reconnect.",
+  INTERNAL_ERROR: "Try again in a moment. If it keeps failing, tell the user the service has a problem.",
+};
+
+export function nextStepFor(code: string, nextStep?: string): string {
+  if (nextStep) return nextStep;
+  if (Object.hasOwn(FALLBACK_NEXT_STEPS, code)) return FALLBACK_NEXT_STEPS[code];
+  return FALLBACK_NEXT_STEPS.INTERNAL_ERROR;
+}
+
 // Builds a refusal with its status and a next step (the default one unless a more specific one is given).
 export function refuse(code: ErrorCode, message: string, nextStep?: string): AppError {
   return new AppError(ERROR_INFO[code].status, code, message, undefined, nextStep ?? ERROR_INFO[code].nextStep);

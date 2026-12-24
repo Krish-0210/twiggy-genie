@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ERROR_INFO, refuse, type ErrorCode } from "@/server/errors";
+import { ERROR_INFO, FALLBACK_NEXT_STEPS, nextStepFor, refuse, type ErrorCode } from "@/server/errors";
 
 const codes = Object.keys(ERROR_INFO) as ErrorCode[];
 
@@ -27,5 +27,24 @@ describe("ERROR_INFO", () => {
 
   test("refuse accepts a more specific next step", () => {
     expect(refuse("CART_CHANGED", "msg", "do this").nextStep).toBe("do this");
+  });
+});
+
+describe("nextStepFor", () => {
+  test("each fallback code gets its fallback next step", () => {
+    for (const code of ["NOT_FOUND", "CITY_MISMATCH", "VALIDATION_ERROR", "BAD_REQUEST", "UNAUTHORIZED", "INTERNAL_ERROR"]) {
+      expect(nextStepFor(code)).toBe(FALLBACK_NEXT_STEPS[code]);
+      expect(nextStepFor(code).length).toBeGreaterThan(0);
+    }
+  });
+
+  test("a given next step wins", () => {
+    expect(nextStepFor("DISH_NOT_FOUND", ERROR_INFO.DISH_NOT_FOUND.nextStep)).toBe(ERROR_INFO.DISH_NOT_FOUND.nextStep);
+    expect(nextStepFor("NOT_FOUND", "custom")).toBe("custom");
+  });
+
+  test("an unknown code, and inherited object keys, get the INTERNAL_ERROR step", () => {
+    expect(nextStepFor("NO_SUCH_CODE")).toBe(FALLBACK_NEXT_STEPS.INTERNAL_ERROR);
+    expect(nextStepFor("toString")).toBe(FALLBACK_NEXT_STEPS.INTERNAL_ERROR);
   });
 });

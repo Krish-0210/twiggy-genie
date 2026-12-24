@@ -127,6 +127,14 @@ describe("adding, changing and viewing", () => {
     expect(view.over_budget).toBe(false);
   });
 
+  it("budget_message is the warning text when over budget, otherwise null", async () => {
+    const { user } = await makeUser({ budget: 500 });
+    expect((await add(user.id, "D0001")).budget_message).toBeNull();
+    expect((await add(user.id, "D0001")).budget_message).toBe("Total Rs 686 is above your default budget of Rs 500.");
+    const empty = await makeUser({ budget: 500 });
+    expect((await viewCart(empty.user.id)).budget_message).toBeNull();
+  });
+
   it("a user with no cart sees an empty cart", async () => {
     const { user } = await makeUser();
     expect(await viewCart(user.id)).toEqual({
@@ -137,6 +145,7 @@ describe("adding, changing and viewing", () => {
       eta_minutes: null,
       default_budget: 500,
       over_budget: false,
+      budget_message: null,
     });
   });
 

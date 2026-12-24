@@ -409,6 +409,20 @@ describe("the profile or the restaurant changed after the preview", () => {
   });
 });
 
+describe("the budget never blocks an order", () => {
+  it("an over-budget order below Rs 2,000 is placed on the first call with only the confirmation id", async () => {
+    const { user } = await makeUser({ budget: 500 });
+    await add(user.id, "D0001", 2);
+    const preview = await previewOrder(user.id, now);
+    expect(preview.total).toBe(686);
+    expect(preview.over_budget).toBe(true);
+    expect(preview.requires_extra_confirmation).toBe(false);
+    const order = await place(user.id, preview.confirmation_id);
+    expect(order.status).toBe("PLACED");
+    expect(order.total).toBe(686);
+  });
+});
+
 describe("high value: above Rs 2,000 needs an extra confirmation", () => {
   it("exactly Rs 2,000 is placed on the first call without confirm_high_value", async () => {
     const user = await makeUserWithCart(2000);

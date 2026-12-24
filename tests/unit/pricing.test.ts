@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cartTotal, formatRupees, isHighValue, isOverBudget, lineTotal } from "@/server/domain/pricing";
+import { cartTotal, formatRupees, isHighValue, isOverBudget, lineTotal, overBudgetMessage } from "@/server/domain/pricing";
 
 function line(unit: number, quantity: number) {
   return { line_total: lineTotal(unit, quantity) };
@@ -30,6 +30,11 @@ describe("pricing", () => {
   test("over budget is strictly above the budget", () => {
     expect(isOverBudget(500, 500)).toBe(false);
     expect(isOverBudget(501, 500)).toBe(true);
+  });
+
+  test("overBudgetMessage is null within budget and exact text above it", () => {
+    expect(overBudgetMessage(500, 500)).toBeNull();
+    expect(overBudgetMessage(686, 500)).toBe("Total Rs 686 is above your default budget of Rs 500.");
   });
 
   test("formatRupees groups digits", () => {

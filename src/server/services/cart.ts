@@ -17,7 +17,7 @@ import {
 import { dishRefusal, nextQuantity } from "@/server/domain/cart-rules";
 import type { City } from "@/server/domain/constants";
 import { cartEtaMinutes, haversineKm } from "@/server/domain/eta";
-import { cartTotal, isOverBudget, lineTotal, type CartLineSnapshot } from "@/server/domain/pricing";
+import { cartTotal, isOverBudget, lineTotal, overBudgetMessage, type CartLineSnapshot } from "@/server/domain/pricing";
 import { notFound, refuse } from "@/server/errors";
 import type { AddToCartInput } from "@/server/schemas/cart";
 
@@ -108,6 +108,7 @@ export function buildCartView(user: User, restaurant: CartRestaurant | null, lin
       eta_minutes: null,
       default_budget: user.defaultBudget,
       over_budget: false,
+      budget_message: null as string | null,
     };
   }
   const items = lines.map((line) => toCartLine(line.dish, line.item.quantity));
@@ -128,6 +129,7 @@ export function buildCartView(user: User, restaurant: CartRestaurant | null, lin
     ),
     default_budget: user.defaultBudget,
     over_budget: isOverBudget(total, user.defaultBudget),
+    budget_message: overBudgetMessage(total, user.defaultBudget),
   };
 }
 
