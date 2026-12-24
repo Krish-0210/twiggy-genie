@@ -63,9 +63,14 @@ function expectSuccess(result: ToolCallResult): Record<string, unknown> {
 // The SDK refuses arguments that do not match a tool's input schema before our handler runs.
 // The server rewrites that refusal into the three-line format: code VALIDATION_ERROR, the
 // SDK's own issue text as the message, and the VALIDATION_ERROR next step.
-function sdkValidationText(tool: string, issues: string): string {
-  return expectedErrorText("VALIDATION_ERROR", `Invalid arguments for tool ${tool}: ${issues}`);
+function sdkValidationText(tool: string, issues: string, nextStep?: string): string {
+  return expectedErrorText("VALIDATION_ERROR", `Invalid arguments for tool ${tool}: ${issues}`, nextStep);
 }
+
+// The place_order input errors point back to the preview. Written out in full so that a change
+// to the text is caught.
+const PLACE_ORDER_NEXT_STEP =
+  "Call preview_order, show the preview to the user and wait for their clear yes, then call place_order with the confirmation_id that preview_order returned. Never guess or reuse a confirmation id.";
 
 describe.each(ERAS)("write tools, %s era", (era) => {
   it("lists exactly the 8 tools, each with input and output schemas and the annotations of the table", async () => {
@@ -248,7 +253,19 @@ describe.each(ERAS)("write tools, %s era", (era) => {
       // No confirmation_id at all.
       expectToolErrorResult(
         await call(client, "place_order", {}),
-        sdkValidationText("place_order", "confirmation_id: Invalid input: expected string, received undefined"),
+        sdkValidationText(
+          "place_order",
+          "confirmation_id: Invalid input: expected string, received undefined",
+          PLACE_ORDER_NEXT_STEP,
+        ),
+        era,
+      );
+      expect(await orderCountFor(userId)).toBe(0);
+
+      // An empty confirmation_id.
+      expectToolErrorResult(
+        await call(client, "place_order", { confirmation_id: "" }),
+        sdkValidationText("place_order", "confirmation_id: Too small: expected string to have >=1 characters", PLACE_ORDER_NEXT_STEP),
         era,
       );
       expect(await orderCountFor(userId)).toBe(0);
@@ -268,7 +285,7 @@ describe.each(ERAS)("write tools, %s era", (era) => {
       const confirmationId = preview.confirmation_id as string;
       expectToolErrorResult(
         await call(client, "place_order", { confirmation_id: confirmationId, delivery_address: "221B Baker Street" }),
-        sdkValidationText("place_order", 'Unrecognized key: "delivery_address"'),
+        sdkValidationText("place_order", 'Unrecognized key: "delivery_address"', PLACE_ORDER_NEXT_STEP),
         era,
       );
       expect(await orderCountFor(userId)).toBe(0);

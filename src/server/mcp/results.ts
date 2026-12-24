@@ -1,8 +1,9 @@
 // Builds MCP tool results. Every tool handler is runTool(...) around one service call, so a
 // refusal or an unexpected error always becomes the same kind of tool error.
-import type { ToolErrorResult, ToolResultWithStructuredContent } from "@modelcontextprotocol/server";
+import type { McpServer, ToolErrorResult, ToolResultWithStructuredContent } from "@modelcontextprotocol/server";
 import { ZodError } from "zod";
 import { AppError, nextStepFor } from "@/server/errors";
+import { inputErrorNextStep } from "@/server/mcp/descriptions";
 
 const INTERNAL_MESSAGE = "Something went wrong on the server.";
 
@@ -68,16 +69,16 @@ export async function runTool<T>(
 export const SDK_INPUT_ERROR_PREFIX = "Input validation error: ";
 
 // Rewrites only that SDK text into the three-line tool error format, with code
-// VALIDATION_ERROR, the SDK's issue text as the message and the VALIDATION_ERROR next step.
+// VALIDATION_ERROR, the SDK's issue text as the message and the given next step.
 // Every other result, including our own tool errors, is returned unchanged. The SDK has
 // already refused the call, so no handler ran and nothing changed.
-export function formatSdkInputError<R>(result: R): R | ToolErrorResult {
+export function formatSdkInputError<R>(result: R, nextStep: string = nextStepFor("VALIDATION_ERROR")): R | ToolErrorResult {
   const sdkText = sdkInputErrorText(result);
   if (sdkText === null) return result;
   const message = sdkText.slice(SDK_INPUT_ERROR_PREFIX.length);
   return {
     isError: true,
-    content: [{ type: "text", text: formatToolErrorText("VALIDATION_ERROR", message, nextStepFor("VALIDATION_ERROR")) }],
+    content: [{ type: "text", text: formatToolErrorText("VALIDATION_ERROR", message, nextStep) }],
   };
 }
 
@@ -90,3 +91,28 @@ function sdkInputErrorText(result: unknown): string | null {
   if (block.type !== "text" || typeof block.text !== "string") return null;
   return block.text.startsWith(SDK_INPUT_ERROR_PREFIX) ? block.text : null;
 }
+
+// The tool name of a tools/call request, or undefined for any other shape.
+function toolNameOf(request: unknown): string | undefined {
+  if (typeof request !== "object" || request === null) return undefined;
+  const params = (request as { params?: unknown }).params;
+  if (typeof params !== "object" || params === null) return undefined;
+  const name = (params as { name?: unknown }).name;
+  return typeof name === "string" ? name : undefined;
+}
+
+type RequestMiddleware = Parameters<McpServer["server"]["use"]>[1];
+
+// The tools/call middleware. `next` runs outside the try, so an error from the SDK or from
+// next propagates exactly as it would without this hook. If formatting itself ever fails, the
+// client still gets the SDK's own refusal: the same result object, unchanged. The call never
+// crashes and nothing leaks (only the error is logged, never the request or its arguments).
+export const formatSdkInputErrors: RequestMiddleware = async (request, ctx, next) => {
+  const result = await next(request, ctx);
+  try {
+    return formatSdkInputError(result, inputErrorNextStep(toolNameOf(request)));
+  } catch (error) {
+    console.error(error);
+    return result;
+  }
+};

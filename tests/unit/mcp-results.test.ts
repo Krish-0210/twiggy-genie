@@ -1,7 +1,8 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { ERROR_INFO, notFound, refuse } from "@/server/errors";
-import { formatSdkInputError, formatToolErrorText, runTool, toolError, toolSuccess } from "@/server/mcp/results";
+import { inputErrorNextStep, PLACE_ORDER_INPUT_NEXT_STEP } from "@/server/mcp/descriptions";
+import { formatSdkInputError, formatSdkInputErrors, formatToolErrorText, runTool, toolError, toolSuccess } from "@/server/mcp/results";
 
 function expectErrorShape(result: ReturnType<typeof toolError>) {
   expect(result.isError).toBe(true);
@@ -134,5 +135,108 @@ describe("formatSdkInputError", () => {
     for (const result of [success, ownError, otherSdkError, twoBlocks, {}, null]) {
       expect(formatSdkInputError(result)).toBe(result);
     }
+  });
+});
+
+const PLACE_ORDER_TEXT =
+  "Error code: VALIDATION_ERROR\nMessage: Invalid arguments for tool place_order: confirmation_id: Invalid input: expected string, received undefined\nNext step: Call preview_order, show the preview to the user and wait for their clear yes, then call place_order with the confirmation_id that preview_order returned. Never guess or reuse a confirmation id.";
+
+function sdkInputResult(tool: string, issues: string) {
+  return {
+    content: [{ type: "text", text: `Input validation error: Invalid arguments for tool ${tool}: ${issues}` }],
+    isError: true,
+  };
+}
+
+describe("formatSdkInputError with a next step", () => {
+  test("uses the given next step", () => {
+    const result = formatSdkInputError(
+      sdkInputResult("place_order", "confirmation_id: Invalid input: expected string, received undefined"),
+      PLACE_ORDER_INPUT_NEXT_STEP,
+    ) as { content: { text: string }[] };
+    expect(result.content[0].text).toBe(PLACE_ORDER_TEXT);
+  });
+});
+
+describe("inputErrorNextStep", () => {
+  const fallback = "Fix the arguments as the message says, then call the tool again.";
+  test("place_order points back to the preview", () => {
+    expect(inputErrorNextStep("place_order")).toBe(
+      "Call preview_order, show the preview to the user and wait for their clear yes, then call place_order with the confirmation_id that preview_order returned. Never guess or reuse a confirmation id.",
+    );
+  });
+  test("every other name or value gets the VALIDATION_ERROR next step", () => {
+    for (const name of ["add_to_cart", "toString", undefined, 42]) {
+      expect(inputErrorNextStep(name)).toBe(fallback);
+    }
+  });
+});
+
+describe("formatSdkInputErrors middleware", () => {
+  afterEach(() => vi.restoreAllMocks());
+  // The middleware is typed with the SDK's request types; the tests pass plain fakes.
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const run = (request: unknown, next: () => Promise<unknown>): Promise<any> =>
+    (formatSdkInputErrors as any)(request, {}, next);
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  const missing = "confirmation_id: Invalid input: expected string, received undefined";
+
+  test("place_order input errors get the preview next step", async () => {
+    const out = await run({ params: { name: "place_order" } }, async () => sdkInputResult("place_order", missing));
+    expect(out.content[0].text).toBe(PLACE_ORDER_TEXT);
+  });
+
+  test("other tools get the VALIDATION_ERROR next step", async () => {
+    const out = await run({ params: { name: "add_to_cart" } }, async () => sdkInputResult("add_to_cart", 'Unrecognized key: "price"'));
+    expect(out.content[0].text).toBe(
+      'Error code: VALIDATION_ERROR\nMessage: Invalid arguments for tool add_to_cart: Unrecognized key: "price"\nNext step: Fix the arguments as the message says, then call the tool again.',
+    );
+  });
+
+  test("every other result is returned as the same object", async () => {
+    const results = [
+      toolSuccess({ a: 1 }, "ok"),
+      toolError(refuse("CART_EMPTY", "The cart is empty.")),
+      { content: [{ type: "text", text: "Output validation error: bad" }], isError: true },
+      null,
+      undefined,
+      "text",
+      { isError: true, content: "x" },
+      { isError: true, content: [{ type: "text", text: "Input validation error: a" }, { type: "text", text: "b" }] },
+      { isError: true, content: [{ type: "image", data: "x", mimeType: "image/png" }] },
+    ];
+    for (const result of results) {
+      expect(await run({ params: { name: "place_order" } }, async () => result)).toBe(result);
+    }
+  });
+
+  test("a failure while formatting returns the SDK's own result and does not throw", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = { isError: true };
+    Object.defineProperty(result, "content", {
+      get() {
+        throw new Error("boom at Parser");
+      },
+    });
+    expect(await run({ params: { name: "place_order" } }, async () => result)).toBe(result);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  test("a request whose params getter throws returns the SDK's own result and does not throw", async () => {
+    const request = {};
+    Object.defineProperty(request, "params", {
+      get() {
+        throw new Error("no params");
+      },
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = sdkInputResult("place_order", missing);
+    expect(await run(request, async () => result)).toBe(result);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  test("an error thrown by next is not caught", async () => {
+    const err = new Error("sdk failure");
+    await expect(run({ params: { name: "place_order" } }, async () => Promise.reject(err))).rejects.toBe(err);
   });
 });

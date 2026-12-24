@@ -6,6 +6,7 @@ import {
   MAX_QUANTITY_PER_DISH,
 } from "@/server/domain/constants";
 import { formatRupees } from "@/server/domain/pricing";
+import { nextStepFor } from "@/server/errors";
 
 const HIGH_VALUE = formatRupees(HIGH_VALUE_THRESHOLD);
 
@@ -35,3 +36,20 @@ export const TOOL_DESCRIPTIONS = {
 } as const;
 
 export type ToolName = keyof typeof TOOL_DESCRIPTIONS;
+
+// Guidance text for the assistant when the SDK refuses a tool's arguments, keyed by tool name
+// only. It is not a rule: it never looks at argument values, and every confirmation rule stays
+// in placeOrder.
+export const PLACE_ORDER_INPUT_NEXT_STEP =
+  "Call preview_order, show the preview to the user and wait for their clear yes, then call place_order with the confirmation_id that preview_order returned. Never guess or reuse a confirmation id.";
+
+export const TOOL_INPUT_NEXT_STEPS: Partial<Record<ToolName, string>> = {
+  place_order: PLACE_ORDER_INPUT_NEXT_STEP,
+};
+
+export function inputErrorNextStep(toolName: unknown): string {
+  if (typeof toolName === "string" && Object.hasOwn(TOOL_INPUT_NEXT_STEPS, toolName)) {
+    return TOOL_INPUT_NEXT_STEPS[toolName as ToolName] as string;
+  }
+  return nextStepFor("VALIDATION_ERROR");
+}

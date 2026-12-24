@@ -142,6 +142,7 @@ An assistant's prompt, or text hidden in restaurant data, cannot place an order.
 - **`ADDRESS_CHANGED` asks for a new preview.** It is stricter than silently delivering to the new address, but the user always confirms the address the order uses.
 - **Nullable preview address columns.** They are nullable only because rows made before stage 2 have none; the service always sets them.
 - **409 for state conflicts.** Closed restaurant, different restaurant, expired, used, superseded, changed cart, extra confirmation and cannot cancel all use 409, which keeps the statuses easy to explain.
+- **SDK input-validation text via an experimental hook.** The SDK refuses arguments that do not match a tool's input schema with its own one-line text. To give assistants the same three lines (code, message, next step) as every other refusal, we use the SDK's public `Protocol.use` middleware (`server.server.use("tools/call", ...)`). The SDK marks it experimental, so it may change in a minor release. `@modelcontextprotocol/server` is pinned exactly to 2.6.0. A unit test pins the SDK's literal 2.6.0 text, and the real-server tests pin the formatted text in both kinds of client, so an SDK change fails the tests instead of silently changing what assistants see. If the hook fails at runtime, the client gets the SDK's own refusal and the call does not crash. The fallback is removing one line in `src/server/mcp/server.ts`: calls are then still refused, with the SDK's one-line text instead of the three lines.
 
 ## Deployment (planned)
 
