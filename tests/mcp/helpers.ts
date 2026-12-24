@@ -4,7 +4,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { count, eq } from "drizzle-orm";
 import { expect, inject } from "vitest";
 import { getDb } from "@/server/db";
-import { accessTokens, orders } from "@/server/db/schema";
+import { accessTokens, orderItems, orderPreviews, orders, restaurants, users } from "@/server/db/schema";
 import { ERROR_INFO, nextStepFor, type ErrorCode } from "@/server/errors";
 import { hashToken } from "@/server/lib/token";
 import { formatToolErrorText } from "@/server/mcp/results";
@@ -234,12 +234,17 @@ export async function expireToken(token: string): Promise<void> {
   expect(rows).toHaveLength(1);
 }
 
+// A stack frame, for example "at Parser.parseErrorMessage (node_modules/...)" or
+// "at file.js:1:1". Plain English such as "at least 1" or "at most 20" is not a frame.
+const STACK_FRAME = /(^|\s)at [^\s()]+ \(|(^|\s)at \S+:\d+:\d+/;
+
 // An error text for a client must never show internals.
 export function expectNoLeak(text: string): void {
   const lower = text.toLowerCase();
-  for (const word of [" at ", "select ", "postgres", "relation ", "stack"]) {
+  for (const word of ["select ", "postgres", "relation ", "stack", "node_modules", "pg-protocol"]) {
     expect(lower, `must not contain "${word}"`).not.toContain(word);
   }
+  expect(STACK_FRAME.test(text), `must not contain a stack frame: ${text}`).toBe(false);
 }
 
 // The user a token belongs to, read from the test database.
@@ -256,4 +261,142 @@ export async function userIdForToken(token: string): Promise<string> {
 export async function orderCountFor(userId: string): Promise<number> {
   const [row] = await getDb().select({ n: count() }).from(orders).where(eq(orders.userId, userId));
   return row.n;
+}
+
+// ---------- Shared by the acceptance test files (Task 30) ----------
+
+export type Session = { client: Client; userId: string; token: string };
+
+// A fresh eval user (real POST /api/eval/token) and a client in the given era. expectEra runs
+// after the calls, so no step can silently switch to another handshake.
+export async function withSession(
+  era: Era,
+  profile: Partial<Profile>,
+  fn: (session: Session) => Promise<void>,
+): Promise<void> {
+  const token = await newEvalToken(profile);
+  const userId = await userIdForToken(token);
+  const { client, sent } = await connect(token, { era });
+  try {
+    await fn({ client, userId, token });
+    expectEra(client, sent, era);
+  } finally {
+    await client.close();
+  }
+}
+
+// A success always has structured content and a non-empty text, and never restaurant free text.
+export function expectSuccess(result: ToolCallResult): Record<string, unknown> {
+  expect(result.isError, result.text).toBe(false);
+  expect(result.structured).toBeDefined();
+  expect(result.text.length).toBeGreaterThan(0);
+  const everything = JSON.stringify(result.raw);
+  expect(everything).not.toContain('"description"');
+  expect(everything).not.toContain("favourites in");
+  return result.structured as Record<string, unknown>;
+}
+
+// The text the server gives when the SDK refuses a tool's arguments: code VALIDATION_ERROR,
+// the SDK's own issue text as the message, and the tool's input next step.
+export function sdkValidationText(tool: string, issues: string, nextStep?: string): string {
+  return expectedErrorText("VALIDATION_ERROR", `Invalid arguments for tool ${tool}: ${issues}`, nextStep);
+}
+
+// The place_order input next step, written out in full so that a change to the text is caught.
+export const PLACE_ORDER_NEXT_STEP_TEXT =
+  "Call preview_order, show the preview to the user and wait for their clear yes, then call place_order with the confirmation_id that preview_order returned. Never guess or reuse a confirmation id.";
+
+// The annotation table of the plan's tool contract, written out here so a change in the server
+// code cannot silently change what is tested.
+export const TOOL_ANNOTATIONS = {
+  search_restaurants: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  get_menu: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  add_to_cart: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  view_cart: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  preview_order: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  place_order: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  track_order: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  cancel_order: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+} as const;
+
+export type DishResult = { id: string; name: string; veg_type: string; allergens: string[]; price: number };
+export type CartItemResult = { dish_id: string; quantity: number };
+
+// The cart, read through view_cart.
+export async function cartOf(client: Client): Promise<Record<string, unknown>> {
+  return expectSuccess(await call(client, "view_cart", {}));
+}
+
+// Every page of search_restaurants with these arguments, following next_offset to the end.
+export async function searchAllPages(
+  client: Client,
+  args: Record<string, unknown>,
+): Promise<{ pages: Record<string, unknown>[]; results: ToolCallResult[] }> {
+  const pages: Record<string, unknown>[] = [];
+  const results: ToolCallResult[] = [];
+  let offset: number | null = 0;
+  while (offset !== null) {
+    const result = await call(client, "search_restaurants", { ...args, offset });
+    results.push(result);
+    const page = expectSuccess(result);
+    pages.push(page);
+    offset = page.next_offset as number | null;
+  }
+  return { pages, results };
+}
+
+// Every page of get_menu for a restaurant, following next_offset to the end.
+export async function menuAllPages(
+  client: Client,
+  args: Record<string, unknown>,
+): Promise<{ dishes: DishResult[]; pages: Record<string, unknown>[]; results: ToolCallResult[] }> {
+  const pages: Record<string, unknown>[] = [];
+  const results: ToolCallResult[] = [];
+  let offset: number | null = 0;
+  while (offset !== null) {
+    const result = await call(client, "get_menu", { ...args, offset });
+    results.push(result);
+    const page = expectSuccess(result);
+    pages.push(page);
+    offset = page.next_offset as number | null;
+  }
+  return { dishes: pages.flatMap((page) => page.dishes as DishResult[]), pages, results };
+}
+
+// Makes a preview expire now, so the expiry test needs no clock change in production code.
+export async function expirePreview(confirmationId: string): Promise<void> {
+  const rows = await getDb()
+    .update(orderPreviews)
+    .set({ expiresAt: new Date(Date.now() - 1000) })
+    .where(eq(orderPreviews.id, confirmationId))
+    .returning({ id: orderPreviews.id });
+  expect(rows).toHaveLength(1);
+}
+
+// Opens or closes a seeded restaurant. Tests that call this restore the row in finally.
+export async function setRestaurantOpen(restaurantId: string, isOpen: boolean): Promise<void> {
+  const rows = await getDb()
+    .update(restaurants)
+    .set({ isOpen })
+    .where(eq(restaurants.id, restaurantId))
+    .returning({ id: restaurants.id });
+  expect(rows).toHaveLength(1);
+}
+
+// A user's orders and their item rows, read from the test database.
+export async function ordersOf(userId: string) {
+  const rows = await getDb().select().from(orders).where(eq(orders.userId, userId));
+  const withItems = [];
+  for (const row of rows) {
+    const items = await getDb().select().from(orderItems).where(eq(orderItems.orderId, row.id));
+    withItems.push({ row, items });
+  }
+  return withItems;
+}
+
+// The user's saved profile address, read from the test database.
+export async function profileAddressOf(userId: string): Promise<{ line: string; lat: number; lng: number }> {
+  const [row] = await getDb().select().from(users).where(eq(users.id, userId));
+  expect(row, "user row").toBeDefined();
+  return { line: row.addressLine, lat: row.lat, lng: row.lng };
 }
