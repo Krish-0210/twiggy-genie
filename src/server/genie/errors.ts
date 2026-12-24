@@ -49,6 +49,12 @@ export const GENIE_ERROR_INFO = {
     message: "Genie cannot reach the ordering service right now.",
     nextStep: "Try again in a moment.",
   },
+  // The same code as the rest of the API. Only seen when a token ends during a turn.
+  UNAUTHORIZED: {
+    status: 401,
+    message: "Your log-in has expired, so Genie cannot reach your cart or orders.",
+    nextStep: "Log in again, then send your message again.",
+  },
 } as const;
 
 export type GenieErrorCode = keyof typeof GENIE_ERROR_INFO;

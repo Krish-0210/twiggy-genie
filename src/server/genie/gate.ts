@@ -57,7 +57,7 @@ export type GateRefusalCode = keyof typeof GATE_REFUSALS;
 // text is what the model reads, in the same three lines as a refusal from /mcp.
 export type GateRefusal = { code: GateRefusalCode; text: string };
 
-const CHECK_NEXT_STEPS = {
+export const CHECK_NEXT_STEPS = {
   cart: "Call view_cart to see what is in the cart now.",
   order: "Call track_order to see whether the order was placed or cancelled.",
 };
@@ -171,7 +171,7 @@ function newPreview(data: unknown, turn: number): OpenPreview | null {
 }
 
 // Reads the code only from the first line, so words inside a message can never act as a code.
-function errorCodeOf(text: string): string | null {
+export function errorCodeOf(text: string): string | null {
   const match = /^Error code: ([A-Z_]+)$/.exec(text.split(/\r?\n/)[0]);
   return match ? match[1] : null;
 }
