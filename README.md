@@ -654,7 +654,7 @@ curl -s "http://localhost:3000/api/restaurants/R041/menu?diet=veg&exclude_allerg
 
 ### Ordering rules
 
-- **Cart changes.** `POST /api/cart/items` has two modes. `add` increases the quantity. `set` sets it exactly, and `set` with `quantity` 0 removes the dish. So "make it two" is `set` 2, and "swap" is `set` 0 on the old dish, then add the new one.
+- **Cart changes.** `POST /api/cart/items` has two modes. `add` increases the quantity. `set` sets it exactly, and `set` with `quantity` 0 removes the dish. So "make it two" is `set` 2, and "swap" is adding the new dish, then `set` 0 on the old one only if the add succeeded.
 - **Lowering and removing always work.** The dish rules (city, open, allergen, diet) are checked only when a dish is added or its quantity goes up. A user can always lower a quantity or remove a dish, even after the restaurant closed or their profile changed.
 - **Dish rule order.** The first rule that fails is reported: restaurant in another city, restaurant not taking orders, allergen, diet.
 - **One restaurant per cart.** A dish from another restaurant is refused with `DIFFERENT_RESTAURANT` unless `replace_cart` is true, which empties the cart first. A refused dish never empties the cart. A cart with no dishes belongs to no restaurant, so any restaurant's dish can be added to it.

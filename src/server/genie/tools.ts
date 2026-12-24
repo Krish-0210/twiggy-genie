@@ -47,6 +47,7 @@ export function createGuardedTools(options: GuardedToolsOptions): GuardedTools {
   let state = options.gate;
   let failure: AppError | null = null;
   let stopped = false;
+  let dishAdded = false; // in this turn, see SWAP_ADD_FIRST in gate.ts
 
   // ---------- One call at a time ----------
 
@@ -113,7 +114,7 @@ export function createGuardedTools(options: GuardedToolsOptions): GuardedTools {
       finished("VALIDATION_ERROR");
       return BAD_ARGUMENTS_TEXT;
     }
-    const refusal = decide(state, { turn, userText, tool, args });
+    const refusal = decide(state, { turn, userText, tool, args, dishAdded });
     if (refusal) {
       finished(refusal.code);
       return refusal.text;
@@ -128,6 +129,7 @@ export function createGuardedTools(options: GuardedToolsOptions): GuardedTools {
     }
 
     if (result.kind === "ok") {
+      if (tool === "add_to_cart" && args.quantity !== 0) dishAdded = true;
       finished(null);
       const event = dataEvent(tool, result.data);
       if (event) emit(event);

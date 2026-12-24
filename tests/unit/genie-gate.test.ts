@@ -107,6 +107,17 @@ describe("refusals before a call", () => {
     },
   );
 
+  test("SWAP_ADD_FIRST: in a swap the old dish stays until a new one was accepted", () => {
+    const remove = { turn: 1, tool: "add_to_cart" as const, args: { dish_id: "D0001", quantity: 0, mode: "set" } };
+    for (const userText of ["swap the paneer", "Replace it with dal", "paneer badal do", "dal instead of paneer"]) {
+      expect(decide(EMPTY_GATE, { ...remove, userText })?.code, userText).toBe("SWAP_ADD_FIRST");
+      expect(decide(EMPTY_GATE, { ...remove, userText, dishAdded: true })).toBeNull();
+    }
+    expect(decide(EMPTY_GATE, { ...remove, userText: "remove the naan" })).toBeNull();
+    const add = { ...remove, userText: "swap the paneer", args: { dish_id: "D0008", quantity: 1 } };
+    expect(decide(EMPTY_GATE, add)).toBeNull();
+  });
+
   test("PREVIEW_REQUIRED: place_order without a preview", () => {
     expect(new Chat().user("yes").place()).toBe("PREVIEW_REQUIRED");
   });

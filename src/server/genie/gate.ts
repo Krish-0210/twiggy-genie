@@ -33,6 +33,11 @@ export const GATE_REFUSALS = {
     message: "The result of an earlier change is unknown, so nothing else may change yet.",
     nextStep: "", // depends on what is unknown, see CHECK_NEXT_STEPS
   },
+  SWAP_ADD_FIRST: {
+    message: "The user asked for a swap, and the new dish is not in the cart yet.",
+    nextStep:
+      "Add the new dish first. Remove the old dish only after that succeeded. If the new dish is refused, keep the old one and tell the user.",
+  },
   PREVIEW_REQUIRED: {
     message: "There is no open preview with this confirmation id.",
     nextStep: "Call preview_order, show the preview to the user and wait for their yes.",
@@ -69,6 +74,7 @@ export type GateCall = {
   userText: string; // the user's message of this turn
   tool: ToolName;
   args: Record<string, unknown>; // written by the model, so not trusted
+  dishAdded?: boolean; // the server already accepted a dish in this turn
 };
 
 // Returns why the call must not be sent, or null when it may be sent.
@@ -77,26 +83,38 @@ export function decide(state: GateState, call: GateCall): GateRefusal | null {
   if (state.uncertain !== null && STATE_CHANGING_TOOLS.includes(call.tool)) {
     return refusal("CHECK_FIRST", CHECK_NEXT_STEPS[state.uncertain]);
   }
+
+  // 2. In a swap the old dish may go only after the new one was accepted, so a refused dish
+  //    never leaves the user with nothing.
+  if (isRemoval(call) && SWAP_WORDS.test(call.userText) && !call.dishAdded) return refusal("SWAP_ADD_FIRST");
+
   if (call.tool !== "place_order") return null;
 
-  // 2. The id must be the one this conversation previewed last.
+  // 3. The id must be the one this conversation previewed last.
   const { preview } = state;
   if (preview === null || call.args.confirmation_id !== preview.id) return refusal("PREVIEW_REQUIRED");
 
-  // 3. The user can only have seen the preview if it was made in an earlier turn.
+  // 4. The user can only have seen the preview if it was made in an earlier turn.
   if (call.turn <= preview.turn) return refusal("CONFIRM_IN_LATER_TURN");
 
-  // 4. The user's own words must say yes. Above Rs 2,000 this checks both the first yes and
+  // 5. The user's own words must say yes. Above Rs 2,000 this checks both the first yes and
   //    the extra yes, because each one is its own place_order call in its own turn.
   if (!isClearYes(call.userText)) return refusal("USER_YES_REQUIRED");
 
-  // 5. The extra yes counts only if the server asked for it in an earlier turn. Leaving the
+  // 6. The extra yes counts only if the server asked for it in an earlier turn. Leaving the
   //    flag out is always fine: the server then asks the question itself.
   const flag = call.args.confirm_high_value;
   const askedEarlier = preview.highValueAskedTurn !== null && preview.highValueAskedTurn < call.turn;
   if (flag !== undefined && flag !== false && !askedEarlier) return refusal("HIGH_VALUE_NOT_ASKED");
 
   return null;
+}
+
+// Words that ask for a swap. A swap said in other words is guided by the prompt only.
+const SWAP_WORDS = /\b(swap|replace|exchange|badal|instead of)/i;
+
+function isRemoval({ tool, args }: GateCall): boolean {
+  return tool === "add_to_cart" && args.mode === "set" && args.quantity === 0;
 }
 
 function refusal(code: GateRefusalCode, nextStep: string = GATE_REFUSALS[code].nextStep): GateRefusal {
