@@ -60,3 +60,33 @@ export async function runTool<T>(
     return toolError(error);
   }
 }
+
+// The SDK checks a tool's arguments against its input schema before our handler runs (for
+// example a missing confirmation_id, an unknown key such as delivery_address, or limit 11).
+// It answers a failure with an isError result whose single text block is this prefix plus the
+// schema issues (McpServer.validateToolInput in @modelcontextprotocol/server 2.6.0).
+export const SDK_INPUT_ERROR_PREFIX = "Input validation error: ";
+
+// Rewrites only that SDK text into the three-line tool error format, with code
+// VALIDATION_ERROR, the SDK's issue text as the message and the VALIDATION_ERROR next step.
+// Every other result, including our own tool errors, is returned unchanged. The SDK has
+// already refused the call, so no handler ran and nothing changed.
+export function formatSdkInputError<R>(result: R): R | ToolErrorResult {
+  const sdkText = sdkInputErrorText(result);
+  if (sdkText === null) return result;
+  const message = sdkText.slice(SDK_INPUT_ERROR_PREFIX.length);
+  return {
+    isError: true,
+    content: [{ type: "text", text: formatToolErrorText("VALIDATION_ERROR", message, nextStepFor("VALIDATION_ERROR")) }],
+  };
+}
+
+// The text of an SDK input validation error, or null for any other result.
+function sdkInputErrorText(result: unknown): string | null {
+  if (typeof result !== "object" || result === null) return null;
+  const { isError, content } = result as { isError?: unknown; content?: unknown };
+  if (isError !== true || !Array.isArray(content) || content.length !== 1) return null;
+  const block = content[0] as { type?: unknown; text?: unknown };
+  if (block.type !== "text" || typeof block.text !== "string") return null;
+  return block.text.startsWith(SDK_INPUT_ERROR_PREFIX) ? block.text : null;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { ERROR_INFO, notFound, refuse } from "@/server/errors";
-import { formatToolErrorText, runTool, toolError, toolSuccess } from "@/server/mcp/results";
+import { formatSdkInputError, formatToolErrorText, runTool, toolError, toolSuccess } from "@/server/mcp/results";
 
 function expectErrorShape(result: ReturnType<typeof toolError>) {
   expect(result.isError).toBe(true);
@@ -91,5 +91,48 @@ describe("toolSuccess and runTool", () => {
         },
       ],
     });
+  });
+});
+
+describe("formatSdkInputError", () => {
+  test("puts the SDK's input validation text in the three-line VALIDATION_ERROR format", () => {
+    // The exact result @modelcontextprotocol/server 2.6.0 returns for a missing confirmation_id.
+    const sdkResult = {
+      content: [
+        {
+          type: "text",
+          text: "Input validation error: Invalid arguments for tool place_order: confirmation_id: Invalid input: expected string, received undefined",
+        },
+      ],
+      isError: true,
+    };
+    const result = formatSdkInputError(sdkResult);
+    expect(result).toEqual({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "Error code: VALIDATION_ERROR\nMessage: Invalid arguments for tool place_order: confirmation_id: Invalid input: expected string, received undefined\nNext step: Fix the arguments as the message says, then call the tool again.",
+        },
+      ],
+    });
+    expect(result).not.toHaveProperty("structuredContent");
+    expect(result).not.toHaveProperty("_meta");
+  });
+
+  test("returns every other result unchanged", () => {
+    const success = toolSuccess({ a: 1 }, "Input validation error: only looks like one");
+    const ownError = toolError(refuse("CART_EMPTY", "The cart is empty."));
+    const otherSdkError = { content: [{ type: "text", text: "Output validation error: bad" }], isError: true };
+    const twoBlocks = {
+      content: [
+        { type: "text", text: "Input validation error: a" },
+        { type: "text", text: "b" },
+      ],
+      isError: true,
+    };
+    for (const result of [success, ownError, otherSdkError, twoBlocks, {}, null]) {
+      expect(formatSdkInputError(result)).toBe(result);
+    }
   });
 });

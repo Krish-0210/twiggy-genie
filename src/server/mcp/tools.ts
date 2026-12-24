@@ -11,27 +11,35 @@ import {
   cartText,
   menuText,
   orderText,
+  previewText,
   searchText,
   toCartOutput,
   toMenuOutput,
   toOrderOutput,
+  toPreviewOutput,
   toSearchOutput,
 } from "@/server/mcp/present";
 import { runTool, toolSuccess } from "@/server/mcp/results";
 import {
+  addToCartToolInputSchema,
+  cancelOrderToolInputSchema,
   cartOutputSchema,
   menuOutputSchema,
   menuToolInputSchema,
   noArgumentsInputSchema,
   orderOutputSchema,
+  placeOrderToolInputSchema,
+  previewOutputSchema,
   searchOutputSchema,
   searchToolInputSchema,
   trackOrderToolInputSchema,
 } from "@/server/mcp/schemas";
-import { trackOrderSchema } from "@/server/schemas/orders";
+import { addToCartSchema } from "@/server/schemas/cart";
+import { orderIdSchema, placeOrderSchema, trackOrderSchema } from "@/server/schemas/orders";
 import { menuInputSchema, searchInputSchema } from "@/server/schemas/search";
-import { viewCart } from "@/server/services/cart";
-import { trackOrder } from "@/server/services/orders";
+import { addToCart, viewCart } from "@/server/services/cart";
+import { placeOrder, previewOrder } from "@/server/services/checkout";
+import { cancelOrder, trackOrder } from "@/server/services/orders";
 import { getMenu, searchRestaurants, viewerFromUser } from "@/server/services/restaurants";
 
 // Titles and hints, set explicitly on every tool. The tools act only on Twiggy's own data, so
@@ -122,6 +130,27 @@ export function registerTwiggyTools(server: McpServer, user: User): void {
   );
 
   server.registerTool(
+    "add_to_cart",
+    { ...config("add_to_cart"), inputSchema: addToCartToolInputSchema, outputSchema: cartOutputSchema },
+    async (args) =>
+      runTool(async () => {
+        // The cart service checks the dish, the restaurant (open, in the user's city), the
+        // user's diet and allergens, the quantity range and the one-restaurant rule.
+        const input = addToCartSchema.parse(
+          setOnly({
+            dish_id: args.dish_id,
+            quantity: args.quantity,
+            mode: args.mode,
+            replace_cart: args.replace_cart,
+          }),
+        );
+        const result = await addToCart(user.id, input);
+        const out = toCartOutput(result);
+        return toolSuccess(out, cartText(out));
+      }),
+  );
+
+  server.registerTool(
     "view_cart",
     { ...config("view_cart"), inputSchema: noArgumentsInputSchema, outputSchema: cartOutputSchema },
     async () =>
@@ -133,12 +162,56 @@ export function registerTwiggyTools(server: McpServer, user: User): void {
   );
 
   server.registerTool(
+    "preview_order",
+    { ...config("preview_order"), inputSchema: noArgumentsInputSchema, outputSchema: previewOutputSchema },
+    async () =>
+      runTool(async () => {
+        // The checkout service re-checks every rule and issues the confirmation id.
+        const result = await previewOrder(user.id);
+        const out = toPreviewOutput(result);
+        return toolSuccess(out, previewText(out));
+      }),
+  );
+
+  server.registerTool(
+    "place_order",
+    { ...config("place_order"), inputSchema: placeOrderToolInputSchema, outputSchema: orderOutputSchema },
+    async (args) =>
+      runTool(async () => {
+        // This handler only passes the two arguments on. The confirmation rules (exists, owner,
+        // unused, not superseded, unexpired, same cart and prices, every rule re-checked, the
+        // profile address, the high-value second step) all run in placeOrder.
+        // The budget is never checked here or in placeOrder: it is a warning in the cart and
+        // the preview only.
+        const input = placeOrderSchema.parse(
+          setOnly({ confirmation_id: args.confirmation_id, confirm_high_value: args.confirm_high_value }),
+        );
+        const result = await placeOrder(user.id, input);
+        const out = toOrderOutput(result);
+        return toolSuccess(out, orderText(out));
+      }),
+  );
+
+  server.registerTool(
     "track_order",
     { ...config("track_order"), inputSchema: trackOrderToolInputSchema, outputSchema: orderOutputSchema },
     async (args) =>
       runTool(async () => {
         const input = trackOrderSchema.parse(setOnly({ order_id: args.order_id }));
         const result = await trackOrder(user.id, input);
+        const out = toOrderOutput(result);
+        return toolSuccess(out, orderText(out));
+      }),
+  );
+
+  server.registerTool(
+    "cancel_order",
+    { ...config("cancel_order"), inputSchema: cancelOrderToolInputSchema, outputSchema: orderOutputSchema },
+    async (args) =>
+      runTool(async () => {
+        // The orders service decides whether the order can still be cancelled.
+        const orderId = orderIdSchema.parse(args.order_id);
+        const result = await cancelOrder(user.id, orderId);
         const out = toOrderOutput(result);
         return toolSuccess(out, orderText(out));
       }),

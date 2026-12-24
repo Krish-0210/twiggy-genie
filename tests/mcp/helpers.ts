@@ -1,10 +1,10 @@
 // Helpers for the MCP tests. They talk to the real server that global setup started.
 import { randomUUID } from "node:crypto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { expect, inject } from "vitest";
 import { getDb } from "@/server/db";
-import { accessTokens } from "@/server/db/schema";
+import { accessTokens, orders } from "@/server/db/schema";
 import { ERROR_INFO, nextStepFor, type ErrorCode } from "@/server/errors";
 import { hashToken } from "@/server/lib/token";
 import { formatToolErrorText } from "@/server/mcp/results";
@@ -240,4 +240,20 @@ export function expectNoLeak(text: string): void {
   for (const word of [" at ", "select ", "postgres", "relation ", "stack"]) {
     expect(lower, `must not contain "${word}"`).not.toContain(word);
   }
+}
+
+// The user a token belongs to, read from the test database.
+export async function userIdForToken(token: string): Promise<string> {
+  const [row] = await getDb()
+    .select({ userId: accessTokens.userId })
+    .from(accessTokens)
+    .where(eq(accessTokens.tokenHash, hashToken(token)));
+  expect(row, "token row").toBeDefined();
+  return row.userId;
+}
+
+// How many orders a user has, read from the test database.
+export async function orderCountFor(userId: string): Promise<number> {
+  const [row] = await getDb().select({ n: count() }).from(orders).where(eq(orders.userId, userId));
+  return row.n;
 }

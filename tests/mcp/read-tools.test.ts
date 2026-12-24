@@ -9,7 +9,6 @@ import {
   ERAS,
   expectEra,
   expectedErrorText,
-  expectNoLeak,
   expectToolErrorResult,
   newEvalToken,
   type Era,
@@ -178,12 +177,16 @@ describe.each(ERAS)("read-only tools, %s era", (era) => {
 
   it("an unknown argument such as user_id is refused and changes nothing", async () => {
     await withClient(era, {}, async (client) => {
+      // The SDK's own input check refuses it before the handler runs; the server puts that
+      // refusal in the three-line format with code VALIDATION_ERROR.
       for (const name of ["view_cart", "search_restaurants", "track_order"]) {
         const result = await call(client, name, { user_id: randomUUID() });
-        expect(result.isError).toBe(true);
-        expect(result.structured).toBeUndefined();
+        expectToolErrorResult(
+          result,
+          expectedErrorText("VALIDATION_ERROR", `Invalid arguments for tool ${name}: Unrecognized key: "user_id"`),
+          era,
+        );
         expect(result.text).toContain("user_id");
-        expectNoLeak(result.text);
       }
       const cart = expectSuccess(await call(client, "view_cart", {}));
       expect(cart.items).toEqual([]);
