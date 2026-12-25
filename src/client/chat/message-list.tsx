@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { keepAmounts } from "@/client/format";
 import { Button } from "@/client/ui/button";
 import { AlertIcon, HandiIcon } from "@/client/ui/icons";
 import type { ConfirmationCard } from "./confirmation";
@@ -32,7 +33,7 @@ export function MessageList({ turns, card, busy, isReopened, now, onSend, onReus
             <div className={styles.answer}>
               <span className="visually-hidden">Genie: </span>
               <Steps turn={turn} waitingText={isReopened ? "Still answering. One moment" : "Thinking"} />
-              {turn.text !== "" && <p className={styles.text}>{turn.text}</p>}
+              {turn.text !== "" && <p className={styles.text}>{keepAmounts(turn.text)}</p>}
               {turn.status === "failed" && (
                 <FailedTurn turn={turn} onReuse={index === turns.length - 1 && !busy ? onReuse : null} />
               )}

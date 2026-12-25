@@ -35,6 +35,7 @@
 
 /* The wall */
 .wall {
+  flex: 1; /* down to the end of the screen */
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
@@ -48,7 +49,7 @@
   flex-direction: column;
   gap: var(--space-5);
   width: 100%;
-  max-width: 480px;
+  max-width: calc(480px + 2 * var(--space-4)); /* in line with the form above it */
   padding: var(--space-6) var(--space-4);
   margin-inline: auto;
 }
@@ -79,11 +80,6 @@
   border-top: 1px solid var(--line);
 }
 
-.group > h2 {
-  font-size: var(--size-lead);
-  color: var(--caramel);
-}
-
 .switch {
   display: flex;
   flex-wrap: wrap;
@@ -96,6 +92,8 @@
 .switch a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: var(--control-height);
   min-height: var(--control-height);
   font-weight: 600;
 }
@@ -142,11 +140,22 @@
 
 /* House rules on the sign up wall, filled in as the form is filled in. */
 .rules {
+  position: relative;
   padding: var(--space-4) var(--space-5) var(--space-3);
   border: 1px solid var(--line);
-  border-top: 2px solid var(--caramel);
   border-radius: var(--radius-card);
   background: var(--background);
+}
+
+/* The brass rim of a live card, as in ui/page.module.css */
+.rules::before {
+  position: absolute;
+  top: -1px;
+  right: var(--radius-card);
+  left: var(--radius-card);
+  height: 2px;
+  background: var(--caramel);
+  content: "";
 }
 
 .rules h2 {

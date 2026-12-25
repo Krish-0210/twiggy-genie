@@ -30,8 +30,9 @@ export function OrderListScreen({ first }: { first: OrderList }) {
             </span>
             <h2>No orders yet</h2>
             <p>When you say yes to an order, you can follow it here.</p>
-            <LinkButton href="/chat" icon={<ArrowRightIcon />}>
+            <LinkButton href="/chat">
               Ask Genie
+              <ArrowRightIcon />
             </LinkButton>
           </div>
         </Card>

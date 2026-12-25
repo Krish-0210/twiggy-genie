@@ -34,9 +34,9 @@ export function OrderCard({ order, placed }: { order: OrderOutput; placed: boole
             href={`/orders/${order.order_id}`}
             variant={placed ? "primary" : "secondary"}
             className={styles.link}
-            icon={<ArrowRightIcon size={18} />}
           >
             {isFinished(order) ? "See the order" : "Follow it live"}
+            <ArrowRightIcon size={18} />
           </LinkButton>
         </div>
       </Card>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCount, formatCountdown, formatDateTime, formatDuration, formatTime } from "@/client/format";
+import { formatCount, formatCountdown, formatDateTime, formatDuration, formatTime, keepAmounts } from "@/client/format";
 
 describe("times", () => {
   it("are in India time, with plain spaces", () => {
@@ -31,5 +31,11 @@ describe("formatDuration and formatCount", () => {
     expect(formatDuration(2_140)).toBe("2.1 s");
     expect(formatCount(1, "item")).toBe("1 item");
     expect(formatCount(3, "dish", "dishes")).toBe("3 dishes");
+  });
+});
+
+describe("keepAmounts", () => {
+  it("joins Rs and its number, and changes nothing else", () => {
+    expect(keepAmounts("Total Rs 2,045 is above Rs 500. Dear Rs yes")).toBe("Total Rs\u00a02,045 is above Rs\u00a0500. Dear Rs yes");
   });
 });

@@ -158,7 +158,7 @@ export function SignUpForm({ next }: { next: string }) {
             autoComplete="new-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            hint="At least 8 characters"
+            hint={errors.password ? undefined : "At least 8 characters"}
             error={errors.password}
           />
         </section>

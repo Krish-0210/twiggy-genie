@@ -47,3 +47,8 @@ export function formatCountdown(ms: number): string {
 export function formatCount(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
+
+// For whole sentences from the server: a line never ends between "Rs" and its number.
+export function keepAmounts(text: string): string {
+  return text.replace(/\bRs (?=\d)/g, "Rs\u00a0");
+}

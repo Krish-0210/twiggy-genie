@@ -158,6 +158,7 @@
 
 .note {
   margin-block: var(--space-1);
+  text-wrap: balance;
 }
 
 .time {

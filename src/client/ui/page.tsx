@@ -1,23 +1,28 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { ArrowRightIcon } from "./icons";
 import styles from "./page.module.css";
 
 type PageProps = {
   title: string;
   intro?: ReactNode; // one line under the title
-  action?: ReactNode; // a button beside the title
+  back?: { href: string; label: string }; // a link above the title, for a page inside another one
   children: ReactNode;
 };
 
 // The column and the heading of a normal screen (orders, profile). The chat has its own layout.
-export function Page({ title, intro, action, children }: PageProps) {
+export function Page({ title, intro, back, children }: PageProps) {
   return (
     <div className={styles.page}>
-      <div className={styles.head}>
-        <div>
-          <h1>{title}</h1>
-          {intro && <p className={styles.intro}>{intro}</p>}
-        </div>
-        {action}
+      <div>
+        {back && (
+          <Link href={back.href} className={styles.back}>
+            <ArrowRightIcon size={16} />
+            {back.label}
+          </Link>
+        )}
+        <h1>{title}</h1>
+        {intro && <p className={styles.intro}>{intro}</p>}
       </div>
       {children}
     </div>

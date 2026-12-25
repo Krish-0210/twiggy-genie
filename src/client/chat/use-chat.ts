@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "@/client/api";
 import { request } from "@/client/api";
-import { useCountdown } from "@/client/auth/use-countdown";
+import { useCountdown } from "@/client/use-countdown";
 import { createPause, loadConversation, newMessage, sendMessage, waitUntilIdle, type Message } from "./send";
 import { applyEvent, newTurn, turnFromSaved } from "./turns";
 import type { Conversation, GenieEvent, Turn } from "./types";

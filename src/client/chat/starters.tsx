@@ -1,7 +1,7 @@
 // The empty chat: a hello, what Genie already knows about the user, and four ways to begin.
 import Link from "next/link";
-import { HandiArt } from "@/client/auth/handi-art";
 import { formatRupees } from "@/client/format";
+import { HandiArt } from "@/client/ui/handi-art";
 import { ArrowRightIcon } from "@/client/ui/icons";
 import type { Allergen, City, Diet } from "@/server/domain/constants";
 import styles from "./starters.module.css";

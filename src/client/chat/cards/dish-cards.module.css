@@ -1,3 +1,9 @@
+/* A heading for screen readers, a quiet line for the eye. */
+.foldHead {
+  font: inherit;
+  letter-spacing: normal;
+}
+
 .fold {
   display: inline-flex;
   gap: var(--space-1);
@@ -25,7 +31,7 @@
   transform: none;
 }
 
-.fold + .dishes {
+.foldHead + .dishes {
   margin-top: var(--space-4);
 }
 

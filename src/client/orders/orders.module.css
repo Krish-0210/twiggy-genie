@@ -129,18 +129,6 @@
 
 /* The tracking page */
 
-.all {
-  display: inline-flex;
-  gap: var(--space-2);
-  align-items: center;
-  min-height: var(--control-height);
-  font-weight: 600;
-}
-
-.backArrow {
-  transform: rotate(180deg);
-}
-
 .section {
   display: grid;
   gap: var(--space-5);
@@ -183,6 +171,23 @@
   color: var(--caramel);
 }
 
+/* Phones: always two lines, however long the status is, so nothing jumps to another place. */
+@media (max-width: 639px) {
+  .headline {
+    display: grid;
+  }
+
+  .expected {
+    display: flex;
+    gap: var(--space-2);
+    align-items: baseline;
+  }
+
+  .expected time {
+    font-size: var(--size-title);
+  }
+}
+
 .cancel {
   display: flex;
   flex-wrap: wrap;
@@ -191,6 +196,15 @@
   justify-content: space-between;
   padding-top: var(--space-4);
   border-top: 1px solid var(--line);
+}
+
+.cancel p {
+  text-wrap: balance;
+}
+
+.question {
+  display: grid;
+  gap: var(--space-3);
 }
 
 .auto {

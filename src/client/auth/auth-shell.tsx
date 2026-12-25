@@ -1,8 +1,8 @@
 // The frame of log in and sign up: the form, and beside it (from 900px) a clay wall with
 // something useful to read and the pot. The form comes first for keyboards and screen readers.
 import type { ReactNode } from "react";
+import { HandiArt } from "@/client/ui/handi-art";
 import styles from "./auth.module.css";
-import { HandiArt } from "./handi-art";
 
 type AuthShellProps = {
   title: string;

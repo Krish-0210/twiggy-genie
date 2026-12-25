@@ -56,10 +56,10 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
               <PinIcon size={18} />
               <span>{profile.addressLine}</span>
             </Link>
-            <button type="button" className={styles.cartButton} onClick={() => setOpenDialog("cart")}>
+            <button type="button" className={styles.cartButton} data-filled={cart !== null && cart.items.length > 0} onClick={() => setOpenDialog("cart")}>
               <CartIcon />
               <span className="visually-hidden">Open </span>
-              Cart
+              <span className={styles.cartWord}>Cart</span>
               {cart !== null && cart.items.length > 0 && (
                 <span className={`${styles.cartSum} numbers`}>
                   <span className={styles.cartCount}>{formatCount(cart.item_count, "item")}, </span>

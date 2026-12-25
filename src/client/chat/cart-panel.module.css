@@ -118,6 +118,7 @@ dialog .title {
 }
 
 .how {
+  text-wrap: balance;
   color: var(--muted);
   font-size: var(--size-small);
 }

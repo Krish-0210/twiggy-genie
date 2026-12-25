@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -8,7 +7,7 @@ import { formatCount, formatDateTime, formatRupees, formatTime } from "@/client/
 import { messageFor, type Message } from "@/client/messages";
 import { Button } from "@/client/ui/button";
 import { Dialog } from "@/client/ui/dialog";
-import { ArrowRightIcon, RefreshIcon } from "@/client/ui/icons";
+import { RefreshIcon } from "@/client/ui/icons";
 import { Notice } from "@/client/ui/notice";
 import { Card, Page } from "@/client/ui/page";
 import type { OrderJson } from "@/server/services/orders";
@@ -71,12 +70,7 @@ export function TrackingScreen({ first }: { first: OrderJson }) {
           {formatRupees(order.total)}
         </span>
       }
-      action={
-        <Link href="/orders" className={styles.all}>
-          <ArrowRightIcon size={16} className={styles.backArrow} />
-          All orders
-        </Link>
-      }
+      back={{ href: "/orders", label: "All orders" }}
     >
       {failed && !finished && (
         <Notice
@@ -180,7 +174,7 @@ export function TrackingScreen({ first }: { first: OrderJson }) {
           </>
         }
       >
-        <div className={styles.section}>
+        <div className={styles.question}>
           <p>
             {order.restaurant.name}, {formatCount(itemCount, "item")}, {formatRupees(order.total)}. This cannot be
             undone.

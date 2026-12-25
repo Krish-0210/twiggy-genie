@@ -21,17 +21,21 @@ export function DishCards({ dishes, folded, busy, onSend }: DishCardsProps) {
   const title = `${formatCount(dishes.length, "dish", "dishes")} found`;
   return (
     <div>
-      {folded && (
-        <button
-          type="button"
-          className={styles.fold}
-          aria-expanded={isOpen}
-          aria-controls={listId}
-          onClick={() => setIsOpen(!isOpen)}
-        >
-          {title}
-          <ChevronIcon size={16} />
-        </button>
+      {folded ? (
+        <h2 className={styles.foldHead}>
+          <button
+            type="button"
+            className={styles.fold}
+            aria-expanded={isOpen}
+            aria-controls={listId}
+            onClick={() => setIsOpen(!isOpen)}
+          >
+            {title}
+            <ChevronIcon size={16} />
+          </button>
+        </h2>
+      ) : (
+        <h2 className="visually-hidden">{title}</h2>
       )}
       <ul id={listId} className={styles.dishes} aria-label={title} hidden={!isOpen}>
         {dishes.map((dish) => (

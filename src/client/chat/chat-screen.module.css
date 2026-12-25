@@ -112,7 +112,8 @@
   padding-inline: var(--space-2);
 }
 
-.clearButton {
+/* The last word lines up with the edge of the column. */
+.barContent > :last-child {
   margin-right: calc(-1 * var(--space-2));
 }
 
@@ -130,9 +131,10 @@
   cursor: not-allowed;
 }
 
-/* Phones: only the icon, and only the total of the cart. */
+/* Phones: only the icon, and only the total of the cart. The address needs the space. */
 @media (max-width: 639px) {
   .clearText,
+  .cartButton[data-filled="true"] .cartWord,
   .cartCount {
     position: absolute;
     width: 1px;
@@ -154,6 +156,11 @@
   flex: 1;
   flex-direction: column;
   padding-block: var(--space-5) var(--space-6);
+}
+
+/* A control that gets the keyboard focus stops clear of the bar above and the text box below. */
+.messages :is(a, button) {
+  scroll-margin-block: 52px 260px;
 }
 
 /* Most of the time the chat is there at once. The words only come when it takes longer. */

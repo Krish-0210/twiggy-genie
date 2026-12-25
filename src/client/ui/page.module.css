@@ -14,12 +14,23 @@
   }
 }
 
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-4);
+/* As high as a finger needs. The space above it is part of the page's own. */
+.back {
+  display: inline-flex;
+  gap: var(--space-2);
   align-items: center;
-  justify-content: space-between;
+  min-height: var(--control-height);
+  margin-top: calc(-1 * var(--space-4));
+  font-weight: 600;
+}
+
+.back svg {
+  transform: rotate(180deg);
+}
+
+/* On its own line, also when the title is short. */
+.back + h1 {
+  margin-top: var(--space-1);
 }
 
 .intro {

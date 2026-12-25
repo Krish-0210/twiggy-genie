@@ -16,6 +16,11 @@ const LOCATION_PROBLEMS: Record<number, Message> = {
   3: { title: "Finding you took too long", hint: "Try again, or use the city centre." },
 };
 
+// The answer to "Use my location" can come up below the screen or behind the save bar.
+function showWhole(notice: HTMLElement | null) {
+  notice?.scrollIntoView({ block: "center" });
+}
+
 type AddressSectionProps = {
   saved: SavedProfile;
   draft: Draft;
@@ -95,12 +100,12 @@ export function AddressSection({ saved, draft, errors, onChange }: AddressSectio
         </div>
       </div>
       {problem && (
-        <Notice tone="error" title={problem.title}>
+        <Notice ref={showWhole} tone="error" title={problem.title}>
           {problem.hint}
         </Notice>
       )}
       {far && (
-        <Notice title={`This pin is more than ${FAR_KM} km from ${draft.city}`}>
+        <Notice ref={draft.pin.kind === "location" ? showWhole : undefined} title={`This pin is more than ${FAR_KM} km from ${draft.city}`}>
           Restaurants there may be very far from you. You can keep it, or use the city centre.
         </Notice>
       )}

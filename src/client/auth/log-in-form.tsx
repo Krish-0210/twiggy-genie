@@ -10,10 +10,10 @@ import { DEFAULT_NEXT } from "@/client/safe-next";
 import { Button } from "@/client/ui/button";
 import { Field } from "@/client/ui/field";
 import { Notice } from "@/client/ui/notice";
+import { useCountdown } from "@/client/use-countdown";
 import { AuthShell } from "./auth-shell";
 import styles from "./auth.module.css";
 import { PasswordField } from "./password-field";
-import { useCountdown } from "./use-countdown";
 
 // Here a 401 does not mean "you are logged out".
 const WRONG_PASSWORD: Message = { title: "Wrong email or password", hint: "Check both and try again." };

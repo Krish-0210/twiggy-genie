@@ -4,6 +4,6 @@ test("the page loads, and a logged-out visitor of a protected page has to log in
   await page.goto("/");
   await expect(page).toHaveTitle(/Twiggy/);
 
-  await page.goto("/profile");
-  await expect(page).toHaveURL("/login?next=%2Fprofile");
+  await page.goto("/chat");
+  await expect(page).toHaveURL("/login?next=%2Fchat");
 });
