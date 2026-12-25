@@ -1,0 +1,94 @@
+.starters {
+  display: grid;
+  gap: var(--space-5);
+  margin-block: auto;
+}
+
+.hello {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.pot {
+  width: 92px;
+  height: auto;
+}
+
+.hello h2 {
+  font-size: var(--size-display);
+}
+
+.known {
+  max-width: 46ch;
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: var(--size-lead);
+}
+
+.known strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.label {
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+}
+
+/* Four lines, like a short menu. */
+.list {
+  border-top: 1px solid var(--line);
+}
+
+.list li {
+  border-bottom: 1px solid var(--line);
+}
+
+.list button {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-1);
+  border: 0;
+  color: var(--text);
+  background: transparent;
+  font-family: var(--font-heading);
+  font-size: var(--size-lead);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--fade),
+    color var(--fade);
+}
+
+.list svg {
+  color: var(--caramel);
+}
+
+.list button:hover {
+  color: var(--caramel);
+}
+
+.list button:active {
+  background: var(--hover);
+}
+
+@media (min-width: 640px) {
+  .starters {
+    gap: var(--space-6);
+  }
+
+  .hello {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: center;
+  }
+
+  .pot {
+    width: 148px;
+  }
+}

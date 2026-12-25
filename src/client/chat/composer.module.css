@@ -1,0 +1,99 @@
+.box {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+  padding: 6px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  transition: border-color var(--fade);
+}
+
+.box:hover,
+.box:focus-within {
+  border-color: var(--caramel);
+}
+
+.box:has(textarea:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.box:has(textarea[aria-invalid="true"]) {
+  border-color: var(--danger);
+}
+
+.box .send {
+  width: 48px;
+  padding-inline: 0;
+}
+
+.box .send:disabled {
+  border-color: transparent;
+  background: var(--raised);
+}
+
+/* The copy and the real box lie in the same grid cell, so both are as high as the text. */
+.grow {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  max-height: min(180px, 30dvh);
+  overflow-y: auto;
+  scroll-padding-block: 10px;
+  font-size: var(--size-input);
+  line-height: 24px;
+}
+
+.grow::after {
+  visibility: hidden;
+  content: attr(data-text) " ";
+}
+
+.grow::after,
+.grow textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 10px var(--space-2);
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.grow textarea {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+}
+
+.grow textarea:focus-visible {
+  outline: none;
+}
+
+.grow textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.note {
+  display: flex;
+  gap: var(--space-4);
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-1) 0;
+  color: var(--muted);
+  font-size: var(--size-small);
+}
+
+.tooLong {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* Only for people with a keyboard. */
+@media (hover: none), (max-width: 639px) {
+  .keys {
+    display: none;
+  }
+}

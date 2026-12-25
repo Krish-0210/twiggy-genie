@@ -2,9 +2,9 @@
 // the build.
 import type { FoundDish, GenieEvent } from "@/server/genie/events";
 import type { ToolName } from "@/server/mcp/descriptions";
-import type { OrderOutput, PreviewOutput } from "@/server/mcp/schemas";
+import type { CartOutput, OrderOutput, PreviewOutput } from "@/server/mcp/schemas";
 
-export type { FoundDish, GenieEvent, OrderOutput, PreviewOutput };
+export type { CartOutput, FoundDish, GenieEvent, OrderOutput, PreviewOutput };
 
 export type TurnStatus = "running" | "done" | "failed";
 

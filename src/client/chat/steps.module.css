@@ -1,0 +1,87 @@
+/* As high as a finger needs, but the text lines up with the pot beside it. */
+.line {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0;
+  margin-block: -9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color var(--fade);
+}
+
+.line:hover {
+  color: var(--text);
+}
+
+.chevron {
+  transform: rotate(-90deg);
+}
+
+.line[aria-expanded="true"] .chevron {
+  transform: none;
+}
+
+.working {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 26px;
+  color: var(--caramel);
+}
+
+.spinner {
+  animation: turn 800ms linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.list {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 420px;
+  padding: var(--space-3) 0 var(--space-2);
+}
+
+.list[hidden],
+.list:empty {
+  display: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+
+.step svg {
+  margin-top: 3px;
+}
+
+.tick {
+  color: var(--veg);
+}
+
+.cross {
+  color: var(--danger);
+}
+
+.reason {
+  display: block;
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 4s;
+  }
+}

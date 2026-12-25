@@ -1,0 +1,7 @@
+/* A message can be long. Two lines are enough to know which one it was. */
+.quote {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

@@ -8,6 +8,10 @@ import { readEvents } from "./sse";
 import type { Conversation, GenieEvent } from "./types";
 
 export const POLL_MS = 2_000;
+// A reply takes at most 60 seconds on the server. When nothing at all arrives for this long, the
+// connection is dead, even if the browser has not noticed.
+export const SILENCE_MS = 90_000;
+const CHECK_TIMEOUT_MS = 15_000; // the same for one look at the chat
 
 export type Message = { messageId: string; text: string };
 
@@ -27,6 +31,7 @@ export type SendDeps = CheckDeps & {
   fetch: typeof fetch;
   onEvent: (event: GenieEvent) => void;
   onConnectionLost: () => void; // say "Connection lost. Checking what happened..."
+  onChatBusy: () => void; // refused, another reply is running. Give the text back to the user
 };
 
 export type SendResult =
@@ -60,6 +65,7 @@ export async function sendMessage(message: Message, deps: SendDeps): Promise<Sen
       return conversation ? { kind: "loaded", conversation } : { kind: "stopped" };
     }
     case "CHAT_BUSY": {
+      deps.onChatBusy();
       const conversation = await waitUntilIdle(deps);
       return conversation ? { kind: "busy", error: answer, conversation } : { kind: "stopped" };
     }
@@ -88,8 +94,9 @@ export async function waitUntilIdle({ load, wait, signal, onCheck }: CheckDeps):
   return null;
 }
 
-export function loadConversation(signal?: AbortSignal): Promise<Conversation> {
-  return request<Conversation>("/api/chat", { signal });
+export function loadConversation(signal: AbortSignal): Promise<Conversation> {
+  const withTimeout = AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]);
+  return request<Conversation>("/api/chat", { signal: withTimeout });
 }
 
 // A wait that can be cut short: "Check now" and leaving the screen call skip.
@@ -113,7 +120,8 @@ export function createPause(): { wait: (ms: number) => Promise<void>; skip: () =
 // "unclear": the server may have received the message, or not.
 async function post(message: Message, deps: SendDeps): Promise<"done" | "unclear" | ApiError> {
   // Not deps.fetch(...): browsers refuse a fetch that is called as a method of another object.
-  const { fetch, signal, onEvent } = deps;
+  const { fetch, onEvent } = deps;
+  const silence = createSilenceLimit(SILENCE_MS);
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
@@ -121,22 +129,46 @@ async function post(message: Message, deps: SendDeps): Promise<"done" | "unclear
       body: JSON.stringify({ message_id: message.messageId, message: message.text }),
       credentials: "same-origin",
       cache: "no-store",
-      signal,
+      signal: AbortSignal.any([deps.signal, silence.signal]), // stops the request and the stream
     });
     if (!response.ok) {
       const error = await errorFromResponse(response);
       return isClearRefusal(error) ? error : "unclear";
     }
     if (response.body) {
-      for await (const event of readEvents(response.body)) {
+      for await (const event of readEvents(response.body.pipeThrough(silence.watch()))) {
         onEvent(event);
         if (event.type === "done") return "done";
       }
     }
   } catch {
-    // No answer, or the stream broke.
+    // No answer, the stream broke, or it was silent for too long.
+  } finally {
+    silence.end();
   }
   return "unclear";
+}
+
+// signal is aborted when no bytes have passed through watch() for this long.
+function createSilenceLimit(ms: number) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  function restart() {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), ms);
+  }
+  restart();
+  return {
+    signal: controller.signal,
+    watch: () =>
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(bytes, output) {
+          restart();
+          output.enqueue(bytes);
+        },
+      }),
+    end: () => clearTimeout(timer),
+  };
 }
 
 // A server error, or an error page of a proxy, does not tell us whether the message got through.

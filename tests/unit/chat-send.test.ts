@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, networkError } from "@/client/api";
-import { createPause, newMessage, POLL_MS, sendMessage, type SendDeps, waitUntilIdle } from "@/client/chat/send";
+import { createPause, newMessage, POLL_MS, sendMessage, SILENCE_MS, type SendDeps, waitUntilIdle } from "@/client/chat/send";
 import type { Conversation } from "@/client/chat/types";
 import { done, NORMAL_ORDER, savedTurn, streamOf, text, toSse, YES_PLACED } from "./chat-fixtures";
 
@@ -28,6 +28,7 @@ function setup(answer: () => Promise<Response>) {
     signal: controller.signal,
     onEvent: vi.fn<SendDeps["onEvent"]>(),
     onConnectionLost: vi.fn<SendDeps["onConnectionLost"]>(),
+    onChatBusy: vi.fn<SendDeps["onChatBusy"]>(),
     onCheck: vi.fn<SendDeps["onCheck"]>(),
   };
   return { deps, controller };
@@ -61,6 +62,65 @@ describe("a stream that ends properly", () => {
       return new Response(streamOf([toSse([done()])]));
     });
     expect(await sendMessage(message, deps)).toEqual({ kind: "done" });
+  });
+});
+
+// A connection that stays open but brings nothing any more.
+describe("a silent connection", () => {
+  // Like the browser's fetch: aborting the signal breaks the answer and its stream.
+  function hangingFetch(beforeSilence: (send: (bytes: Uint8Array) => void) => void): typeof fetch {
+    return async (_url, options) => {
+      const signal = options!.signal!;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          beforeSilence((bytes) => controller.enqueue(bytes));
+          signal.addEventListener("abort", () => controller.error(signal.reason));
+        },
+      });
+      return new Response(body);
+    };
+  }
+
+  it("is given up after 90 seconds without bytes, then only looked at", async () => {
+    vi.useFakeTimers();
+    const { deps } = setup(async () => new Response());
+    deps.fetch.mockImplementation(
+      hangingFetch((send) => {
+        send(toSse([text("hi")]));
+        // Not a whole event, but a sign of life.
+        setTimeout(() => send(new TextEncoder().encode(": still here")), SILENCE_MS - 1_000);
+      }),
+    );
+    const result = sendMessage(message, deps);
+
+    await vi.advanceTimersByTimeAsync(SILENCE_MS + 5_000);
+    expect(deps.onConnectionLost).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(SILENCE_MS);
+    expect(await result).toEqual({ kind: "loaded", conversation: received });
+    expect(deps.onConnectionLost).toHaveBeenCalledOnce();
+    expect(deps.fetch).toHaveBeenCalledOnce();
+  });
+
+  it("also counts while there is no answer at all", async () => {
+    vi.useFakeTimers();
+    const { deps } = setup(async () => new Response());
+    deps.fetch.mockImplementation(
+      (_url, options) =>
+        new Promise((_resolve, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason))),
+    );
+    deps.load.mockResolvedValue(notReceived);
+    const result = sendMessage(message, deps);
+    await vi.advanceTimersByTimeAsync(SILENCE_MS);
+    expect(await result).toEqual({ kind: "not_received", conversation: notReceived });
+    expect(deps.fetch).toHaveBeenCalledOnce();
+  });
+
+  it("leaves no timer behind after a normal end", async () => {
+    vi.useFakeTimers();
+    const { deps } = setup(stream(toSse(NORMAL_ORDER)));
+    await sendMessage(message, deps);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
@@ -116,6 +176,8 @@ describe("a refusal", () => {
     deps.load.mockResolvedValueOnce(busy).mockResolvedValueOnce(busy).mockResolvedValueOnce(notReceived);
     const result = await sendMessage(message, deps);
     expect(result).toMatchObject({ kind: "busy", error: { code: "CHAT_BUSY" }, conversation: notReceived });
+    expect(deps.onChatBusy).toHaveBeenCalledOnce();
+    expect(deps.onConnectionLost).not.toHaveBeenCalled();
     expect(deps.fetch).toHaveBeenCalledOnce();
   });
 
