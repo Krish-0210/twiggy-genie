@@ -249,6 +249,8 @@ The rule: **act when the request is clear; ask one short question when something
 | The user says or wants | Genie does |
 |---|---|
 | A clear dish or craving | Acts: searches, picks a fitting dish, adds it, says what it chose |
+| "Order X", and the dish is clear | Adds it and shows the preview in the same turn; the order still needs a yes in a later turn |
+| A dish that breaks the diet or has an allergen | Says why, reads the menu of the same restaurant and offers one or two dishes from it; adds nothing until the user picks |
 | No quantity | Uses 1 and says so |
 | Nothing to search for ("I'm hungry") | Asks one short question |
 | "Make it two", one possible dish | Sets that dish to 2 |
@@ -292,7 +294,7 @@ A prompt is a request: a model can misread it, or be talked out of it by text in
 | New preview after the extra question | The question starts again |
 | A turn fails, or the chat is cleared | Preview dropped. An unknown result is remembered |
 
-**The yes check** (`isClearYes`) is a list of what is allowed. The message must contain a yes word or phrase (yes, ok, confirm, go ahead, place it, haan, theek hai, kar do and similar), and every other word must be filler (please, now, the order, bhai, thanks and similar). So "no", "yes but make it two", "ok wait", "what's the ETA?", a number, a question mark or an emoji all mean "ask again". A wrong "not a yes" costs one more question; a wrong "yes" could place an order. The same check covers the first yes and the extra yes.
+**The yes check** (`isClearYes`) is a list of what is allowed. The message must contain a yes word or phrase (yes, ok, confirm, go ahead, place it, haan, theek hai, kar do and similar), and every other word must be filler (please, now, the order, bhai, thanks and similar). A listed friendly sign next to a yes changes nothing ("yes 👍", "ok :)"), but a sign alone is not a yes. So "no 👍", "yes but make it two", "you sure", "ok wait", "what's the ETA?", a number, a question mark or any other emoji all mean "ask again". A wrong "not a yes" costs one more question; a wrong "yes" could place an order. The same check covers the first yes and the extra yes.
 
 ### What the code proves and what it cannot
 
@@ -315,11 +317,11 @@ It cannot make sure that:
 
 These rules protect the chat only. A client that connects to `/mcp` itself has its own model and no turn gate.
 
-The automated tests use a scripted model. They show what the code does when a model misbehaves in the ways scripted, **not how Gemini behaves**. Gemini has not been tried yet.
+The automated tests use a scripted model. They show what the code does when a model misbehaves in the ways scripted, **not how Gemini behaves**. Five conversations with real Gemini passed, once before and once after the changes in [the fallback model](#the-fallback-model). That is a small sample, not a proof.
 
 ### No repeated orders
 
-- A model request is retried once, only before it has given any output. A stream that breaks later is not repeated.
+- A model request is retried once, only before it has given any output. The first request of a message is not retried when there is a fallback model. A stream that breaks later is not repeated.
 - A tool call is sent once. The two cases in which the MCP client would resend by itself are turned off.
 - The state is saved as "unknown" *before* a change is sent, so a timeout or a crash leads to `CHECK_FIRST`, not to a second call.
 - The server accepts a confirmation id once (a unique constraint).
@@ -331,7 +333,15 @@ Gaps: a request still running on the server when `track_order` answers would be 
 
 ### The fallback model
 
-`GEMINI_MODEL` answers. If the **first model call of a turn** fails with a rate limit, a server error, no connection or no output within 20 seconds, and no text was sent and no tool of the model's has run, the turn runs once on `GEMINI_FALLBACK_MODEL`. A bad key, a bad request or a safety block never does. Any later failure ends the turn with an error. The model that answered is saved and sent in `done`.
+`GEMINI_MODEL` answers. If the **first model call of a turn** fails with a rate limit, a server error, no connection or no output within 8 seconds, and no text was sent and no tool of the model's has run, the turn runs once on `GEMINI_FALLBACK_MODEL`. A bad key, a bad request or a safety block never does. Any later failure ends the turn with an error. The model that answered is saved and sent in `done`.
+
+**A problem found in testing.** At first `gemini-helium` was the main model and had 20 seconds to start answering. In the first run with real Gemini it answered only 3 of 12 messages. The other 9 waited for it and then fell back (8 timeouts, one 503), so most messages took 18 to 29 seconds. Three things changed:
+
+- **The models were swapped.** For short replies with tool calls, speed matters more than a stronger model, because the rules are in code.
+- **8 seconds instead of 20** for the first call, only when a fallback exists. Later calls and the fallback itself keep 20, because nothing can take over from them.
+- **No hidden wait.** The SDK retries a rate limit or an outage after 2 seconds, or after the time the provider asks for (up to 60 seconds). `model-calls.ts` watches every request, and the agent ends the first attempt at once when it fails, so the fallback starts without that wait. The same file logs the time of every request, retries included.
+
+After that, `gemini-3.5-flash-lite` answered 11 of 11 messages in 2 to 16 seconds. The numbers are in the [README](README.md#results-with-real-gemini). The cost: a main model that is only a little slow is given up earlier, and its unfinished request may still count against the quota.
 
 ### Saved chat and what the model sees
 
@@ -342,7 +352,7 @@ Gaps: a request still running on the server when `track_order` answers would be 
 
 ### Limits
 
-8 steps and 60 seconds per message, 20 seconds to first output, 10 seconds per tool call, 1,000 characters per message, 10 messages a minute per user, and one turn at a time (`limits.ts`).
+8 steps and 60 seconds per message, 20 seconds to first output (8 for the first model call when there is a fallback), 10 seconds per tool call, 1,000 characters per message, 10 messages a minute per user, and one turn at a time (`limits.ts`). All users together: 5 messages a minute and 150 in 24 hours by default (env variables).
 
 ## Trade-offs
 
@@ -373,7 +383,7 @@ Gaps: a request still running on the server when `track_order` answers would be 
 - **Our own events, not the AI SDK's UI stream.** Any front-end can read them, and cart, preview and order come from structured results. The cost: the SDK's chat hook cannot be plugged in directly.
 - **One conversation per user.** No conversation id to manage or guess, but no separate threads.
 - **A word list for yes.** Simple to explain and test; unusual wordings are asked again.
-- **In-memory message limit.** Per user and per process, reset on restart. It does **not** stop someone who creates many users, because `/api/eval/token` is unlimited, so it does not fully protect the Gemini quota. A limit across all users belongs to deployment.
+- **In-memory message limit.** Per user and per process, reset on restart. A second limit counts the messages of all users together, per minute and per 24 hours, because `/api/eval/token` lets anyone create more users. The cost: one busy user can use up the share of everybody (by default the shared limit per minute is lower than the limit per user), and a restart starts the day again. With more than one server, both limits must move to Postgres or Redis.
 - **Two-minute lock.** After a crash that user's chat stays busy for up to 2 minutes.
 - **Resend after clear.** Clearing forgets message ids, so an old message can run again.
 

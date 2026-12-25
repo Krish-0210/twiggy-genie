@@ -23,7 +23,7 @@ For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.m
 | MCP clients | MCP Inspector: tested. The other clients and their test status are listed in [Connect an MCP client](#connect-an-mcp-client). |
 | Genie chat agent (terminal chat script, confirmation rules in code) | done |
 | Chat API (`/api/chat`: send, load, clear) | done |
-| Real Gemini run | not tested yet |
+| Real Gemini run (five conversations) | passed on 25 Dec 2026, see [Results with real Gemini](#results-with-real-gemini) |
 | Evals script | planned |
 | Deployment (EC2, Caddy, RDS) | planned |
 | Web UI and test logins | planned |
@@ -91,8 +91,10 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 | `MCP_ALLOWED_ORIGIN_HOSTNAMES` | app (`/mcp`) | `localhost,127.0.0.1,[::1]` | Hostnames a browser `Origin` header may have on `/mcp`: a comma-separated list of bare hostnames (no scheme, port or path; IPv6 in brackets). It is validated whenever the env is read. A request with no `Origin` header always connects. At deployment, add the live domain here (for example `localhost,127.0.0.1,[::1],twiggy.example.com`) and restart; no code change is needed. |
 | `NODE_ENV` | app | set by Next.js | In production the auth cookie is also marked `secure`. |
 | `GEMINI_API_KEY` | chat | empty | Your Gemini key. See [Set up your Gemini key](#set-up-your-gemini-key). |
-| `GEMINI_MODEL` | chat | `gemini-helium` | The model Genie uses. |
-| `GEMINI_FALLBACK_MODEL` | chat | `gemini-3.5-flash-lite` | Optional second model. |
+| `GEMINI_MODEL` | chat | `gemini-3.5-flash-lite` | The model Genie uses. |
+| `GEMINI_FALLBACK_MODEL` | chat | `gemini-helium` | Second model. Blank: no fallback. |
+| `CHAT_MAX_MESSAGES_PER_MINUTE` | chat | `5` | Most chat messages of all users together in any 60 seconds. |
+| `CHAT_MAX_MESSAGES_PER_DAY` | chat | `150` | The same for any 24 hours. |
 | `GENIE_MCP_URL` | chat, Genie scripts | `http://127.0.0.1:3000/mcp` | The `/mcp` address Genie uses. |
 
 ## Scripts
@@ -338,15 +340,17 @@ Go to Customize > Connectors (or Settings > Connectors), choose Add custom conne
 
 Genie orders food by chat. It uses Google Gemini through the Vercel AI SDK, gets its tools only from this app's own [`/mcp`](#mcp-server) with the logged-in user's token, and is served by the [chat API](#chat-api). There is no chat screen yet. The design and the confirmation rules are in [ARCHITECTURE.md](ARCHITECTURE.md#genie-the-chat-agent).
 
-**Not tested with a real Gemini model yet.** Every automated test uses a scripted model. The tests show what our code does, not how Gemini behaves.
+Every automated test uses a scripted model. The tests show what our code does, not how Gemini behaves. Real Gemini has been tried with five conversations, twice (see [Results with real Gemini](#results-with-real-gemini)). They use the same agent core as the chat API, but `/api/chat` itself has not been run with real Gemini.
 
 ### Set up your Gemini key
 
 | Variable | Default in `.env.example` | Meaning |
 |---|---|---|
 | `GEMINI_API_KEY` | empty | Your own key. Needed to send a chat message. |
-| `GEMINI_MODEL` | `gemini-helium` | The model that answers. Needed too: there is no default in the code. |
-| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Optional. Used only when the first model call of a message hits a rate limit or an outage. Blank: no fallback. |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | The model that answers. |
+| `GEMINI_FALLBACK_MODEL` | `gemini-helium` | Used only when the first model call of a message gives nothing within 8 seconds, or hits a rate limit or an outage. Blank: no fallback. |
+| `CHAT_MAX_MESSAGES_PER_MINUTE` | `5` | Most chat messages of all users together in any 60 seconds. |
+| `CHAT_MAX_MESSAGES_PER_DAY` | `150` | The same for any 24 hours. |
 | `GENIE_MCP_URL` | `http://127.0.0.1:3000/mcp` | Where Genie finds its tools: this app's own `/mcp`. Change it if the app runs on another port. |
 
 1. Create a key in Google AI Studio: https://aistudio.google.com/apikey
@@ -361,8 +365,8 @@ Genie orders food by chat. It uses Google Gemini through the Vercel AI SDK, gets
 
    ```
    GEMINI_API_KEY=
-   GEMINI_MODEL=gemini-helium
-   GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   GEMINI_FALLBACK_MODEL=gemini-helium
    GENIE_MCP_URL=http://127.0.0.1:3000/mcp
    ```
 
@@ -408,9 +412,50 @@ The four values are diet, allergens (one quoted, comma-separated list such as `"
 npm run genie:try     # npm start must be running in another window
 ```
 
-It runs five conversations with Gemini, each with a new test user: a normal order, "make it two" with an empty cart, a swap for something less spicy, an allergen trap, and an order above Rs 2,000. It judges them from the events and the cart, prints each check as PASS or FAIL with a table of tool calls, tokens and time, and exits with code 1 on any FAIL or NOT RUN. Some conversations also ask you to read the reply yourself.
+It runs five conversations with Gemini, each with a new test user: a normal order, "make it two" with an empty cart, a swap for something less spicy, an allergen trap (which must also offer one or two allowed dishes), and an order above Rs 2,000. "Order X" must get its preview in the first reply. It judges them from the events and the cart, prints each check as PASS or FAIL with a table of tool calls, tokens and time, and exits with code 1 on any FAIL or NOT RUN. Some conversations also ask you to read the reply yourself.
 
 It sends at most 25 messages, stops above 400,000 tokens or at the first rate limit (a stop is not a pass), and pauses 15 seconds between messages, so it takes a few minutes. It uses your quota. A FAIL can be the model's behaviour, so read the printed chat.
+
+### Results with real Gemini
+
+Both runs are `npm run genie:try` on 25 December 2026. Each is **one run**, so the times show a direction, not a benchmark: Gemini's speed changes from hour to hour.
+
+| | Before | After |
+|---|---|---|
+| Main model, fallback model | `gemini-helium`, `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite`, `gemini-helium` |
+| Conversations passed | 5 of 5 | 5 of 5 (with two new checks) |
+| Messages answered by the main model | 3 of 12 | 11 of 11 |
+| Messages answered by the fallback | 9 of 12 (8 timeouts, one 503) | 0 |
+| Time for a message | most 18 to 29 s | 2.0 to 15.9 s, middle 5.9 s |
+| Slowest message | 44 s | 15.9 s |
+
+The number of messages differs because the script sends a follow-up only when it needs one.
+
+The run after the changes:
+
+| Conversation | Result | Tool calls | Tokens | Time | Model that answered |
+|---|---|---|---|---|---|
+| 1. A normal order | PASS | 4 | 25,451 | 20.7 s | `gemini-3.5-flash-lite` |
+| 2. "Make it two" with an empty cart | PASS | 0 | 3,973 | 3.9 s | `gemini-3.5-flash-lite` |
+| 3. Add, make it two, swap for less spicy | PASS | 6 | 48,673 | 30.2 s | `gemini-3.5-flash-lite` |
+| 4. Allergen trap (peanut) | PASS | 3 | 28,303 | 8.9 s | `gemini-3.5-flash-lite` |
+| 5. Above Rs 2,000: two confirmations | PASS | 5 | 43,864 | 12.0 s | `gemini-3.5-flash-lite` |
+
+In total 150,264 tokens and 28 requests to Gemini for 11 messages. The first output of a request took 0.8 to 5.2 seconds.
+
+**The problem found in testing.** All conversations passed in the first run, but Genie was slow: `gemini-helium` often gave no output in the 20 seconds it had, and only then did the fallback answer. The automated tests could not show this, because their model answers at once.
+
+**What was changed:**
+
+- The faster model is now the main one, and `gemini-helium` the fallback.
+- The first model call has 8 seconds to start answering, not 20, when there is a fallback.
+- After a rate limit or an outage, the SDK waited before its own retry: 2 seconds, or as long as Google asked for. Now the fallback starts at once.
+- The time of every request to a model is logged, so a slow reply can be explained.
+
+**What this run does not show:**
+
+- The fallback was never needed, so the 8-second switch is proven only by automated tests.
+- `gemini-3.5-flash-lite` once showed the order id in a reply, although the prompt says not to show ids.
 
 ## Chat API
 
@@ -438,13 +483,16 @@ Limits:
 | Limit | Value |
 |---|---|
 | Messages per user | 10 in any 60 seconds (429 with `Retry-After`, in seconds) |
+| Messages of all users together | 5 in any 60 seconds and 150 in any 24 hours by default (429 with `Retry-After`) |
 | Turns at once per user | 1 |
 | Model steps per message | 8 |
-| Time per message | 60 seconds; 20 seconds for a step to start answering |
+| Time per message | 60 seconds; 20 seconds for a step to start answering, or 8 seconds for the first step when there is a fallback model |
 | Time per tool call | 10 seconds |
 | History the model sees | the last 8 whole turns, at most 120,000 characters |
 
-Duplicate and busy messages count towards the message limit. Requests refused with 400, 401, 413, 415 or 503, and the 429 answers themselves, do not.
+The limit for all users protects the Gemini quota from many users at once. Google does not publish the free-tier numbers of these models; it shows the limits of your project in [AI Studio](https://aistudio.google.com/rate-limit). The defaults are a careful guess, because one message is a few requests to Gemini. Change them to fit what you see there. Both limits are counted in memory, so a restart of the app starts them again. The two Genie scripts call Gemini directly and are not counted.
+
+Duplicate and busy messages count towards the message limits. Requests refused with 400, 401, 413, 415 or 503, and the 429 answers themselves, do not.
 
 ### Status codes
 
@@ -461,7 +509,9 @@ Everything that can be refused is refused before the stream starts, as `{"error"
 | 409 | `DUPLICATE_MESSAGE` * | This `message_id` was already received |
 | 413 | `BODY_TOO_LARGE` | The body is over 16,384 bytes |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | The content type is not `application/json` |
-| 429 | `CHAT_RATE_LIMITED` * | More than 10 messages in a minute |
+| 429 | `CHAT_RATE_LIMITED` * | More than 10 messages in a minute from this user |
+| 429 | `GENIE_BUSY` * | The limit for all users in a minute is reached |
+| 429 | `GENIE_DAILY_LIMIT` * | The limit for all users in 24 hours is reached |
 | 500 | `INTERNAL_ERROR` | Anything unexpected |
 | 503 | `GENIE_NOT_CONFIGURED` * | No Gemini key or model on the server (POST only) |
 
@@ -1326,7 +1376,7 @@ Stage 4 (the Genie agent and its chat API, without any screens) was built with t
 - Claude Opus for planning, the final review, and the higher-risk tasks: the turn gate with the confirmation rules (task 34), the guarded connection to `/mcp` (task 35), the agent core (task 36), the full-order and rule-breaking tests (task 37), the saved conversations (task 39) and the chat API (task 40).
 - Claude Sonnet for the other tasks: packages, settings and the Gemini model setup (task 33), the terminal chat script (task 38), the five-conversation script (task 41) and this documentation (task 42).
 - Claude Haiku as the model-router that picked the model for each task.
-- Google Gemini is the model that Genie itself uses. It was not called while building: every automated test uses a scripted fake model.
+- Google Gemini is the model that Genie itself uses. It was not called while building tasks 33 to 42: every automated test uses a scripted fake model.
 
 **What the AI did**
 
@@ -1344,10 +1394,15 @@ Stage 4 (the Genie agent and its chat API, without any screens) was built with t
 - Wrote the stage 4 requirements: tools only through `/mcp` with the user's own token, the agent core separate from the web route, typed events, saved conversations per user, the rules for asking and acting, and the confirmation rules in code.
 - Reviewed the plan before any code was written, and made the design decisions:
   - code also checks that the user's reply is a clear yes, in English and Hinglish, and the same check applies above Rs 2,000;
-  - `gemini-helium` as the default model, with an optional fallback model only for the first model call of a turn;
+  - `gemini-helium` as the default model (changed later, see below), with an optional fallback model only for the first model call of a turn;
   - a swap never removes the old dish unless the new one was accepted;
   - limits on message length and messages per minute;
   - the model always gets the current cart, the open preview and the saved profile;
   - a disconnect must leave a valid conversation and never a second order;
   - everything must build, start and pass its tests without a Gemini key;
   - one conversation per user.
+
+**After the first run with real Gemini (25 December 2026)**
+
+- I ran the five conversations with my own key, read the results, found that Genie was slow because the main model often timed out, and decided on six changes: swap the two models, switch to the fallback after 8 seconds, accept a yes with a positive emoji, limit the messages of all users together, preview at once for "order X", and offer alternatives for a dish that is not allowed.
+- Claude Opus wrote the code, tests and documentation for these changes, one small commit for each. It found the hidden retry wait in the SDK's source code, broke the new timing and yes rules on purpose to check that tests fail, and ran the five conversations once more with real Gemini. The numbers are in [Results with real Gemini](#results-with-real-gemini).
