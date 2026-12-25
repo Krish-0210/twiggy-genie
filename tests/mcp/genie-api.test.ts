@@ -49,7 +49,7 @@ function createApi(options: { store?: ConversationStore; script?: FakeStep[] } =
   const script = options.script ?? [];
   const model = fakeModel("fake", script);
   const turns: Promise<void>[] = [];
-  let time = 0; // the limiter's clock
+  let time = 0; // the clock of the limiters
   let holdTool: { name: string; answered: () => void; released: Promise<void> } | null = null;
 
   const handlers = createChatHandlers({
@@ -375,6 +375,13 @@ describe("the message limit", () => {
   });
 });
 
+test("the log has the time of each model call, and no text of the user", async () => {
+  const { token } = await newUser();
+  secrets.push(token, "secret words");
+  await eventsOf(await send(createApi({ script: [say("Hello.")] }), token, "secret words"));
+  expect(logged.join("\n")).toMatch(/Genie model call: fake, first output after \d+ ms, ended after \d+ ms, ok/);
+});
+
 describe("each user has their own chat", () => {
   test("another user sees nothing, clears nothing and may use the same message id", async () => {
     const [a, b] = [await newUser(), await newUser()];
@@ -511,7 +518,10 @@ describe("unexpected errors", () => {
     const chat = await load(api, token);
     expect(chat.turns).toMatchObject([{ status: "failed", reply: "" }]);
     expect(JSON.stringify([events, chat])).not.toMatch(/raw provider|request data/);
-    expect(logged).toHaveLength(1);
+    expect(logged).toEqual([
+      expect.stringMatching(/^"Genie model call: fake, no output, ended after \d+ ms, AI_APICallError, status 400"$/),
+      expect.stringContaining("Genie turn failed with MODEL_ERROR"),
+    ]);
   });
 });
 

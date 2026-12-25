@@ -8,6 +8,7 @@ import type { GateState } from "./gate";
 import { HISTORY_MAX_CHARS, HISTORY_MAX_TURNS } from "./limits";
 import type { McpConnection } from "./mcp";
 import type { GenieModel } from "./model";
+import type { ModelCall } from "./model-calls";
 import type { GenieProfile } from "./prompt";
 
 // ---------- What a store must do ----------
@@ -73,6 +74,7 @@ export type GenieDeps = {
   openMcp: () => Promise<McpConnection>;
   store: ConversationStore;
   now: () => Date;
+  logModelCall?: (call: ModelCall) => void;
 };
 
 export type GenieMessage = {
@@ -140,6 +142,7 @@ async function runMessage(
     gate: begun.gate,
     saveGate: (gate) => store.saveGate(ref, gate),
     emit,
+    logModelCall: deps.logModelCall,
   });
 
   const { reply, model, toolCalls, inputTokens, outputTokens } = outcome;

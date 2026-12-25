@@ -30,8 +30,8 @@ async function main() {
   const user = await createTestUser(settings.appUrl, input);
 
   const store = createMemoryStore();
-  const emit = createPrinter(settings.model.id);
-  const deps = { ...genieDeps(settings, user, store), emit };
+  const { printEvent, printModelCall } = createPrinter(settings.model.id);
+  const deps = { ...genieDeps(settings, user, store, printModelCall), emit: printEvent };
 
   const lines = createInterface({ input: process.stdin, output: process.stdout, prompt: "You: " });
   let closed = false;

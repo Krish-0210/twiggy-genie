@@ -123,14 +123,14 @@ function onAbort(signal: AbortSignal | undefined, callback: (reason: unknown) =>
   signal?.addEventListener("abort", () => callback(signal.reason), { once: true });
 }
 
-// A provider error. The SDK waits before its one retry, and "retry-after-ms" keeps that short.
-export function providerError(statusCode?: number, message = "provider says no"): APICallError {
+// A provider error. The SDK waits before its one retry, as long as "retry-after-ms" says.
+export function providerError(statusCode?: number, message = "provider says no", retryAfterMs = "1"): APICallError {
   return new APICallError({
     message,
     url: "https://provider.example",
     requestBodyValues: { secret: "request data" },
     statusCode,
-    responseHeaders: { "retry-after-ms": "1" },
+    responseHeaders: { "retry-after-ms": retryAfterMs },
     isRetryable: statusCode === undefined || statusCode === 429 || statusCode >= 500,
   });
 }

@@ -15,6 +15,7 @@ import type { GenieEvent } from "@/server/genie/events";
 import { type CallResult, EMPTY_GATE } from "@/server/genie/gate";
 import {
   CHAT_LOCK_MS,
+  FALLBACK_AFTER_MS,
   FIRST_OUTPUT_TIMEOUT_MS,
   HISTORY_MAX_CHARS,
   HISTORY_MAX_TURNS,
@@ -22,6 +23,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "@/server/genie/limits";
 import { createMemoryStore } from "@/server/genie/memory-store";
+import type { ModelCall } from "@/server/genie/model-calls";
 import { buildInstructions } from "@/server/genie/prompt";
 import { CART, type FakeMcp, fakeMcp, ok, ORDER, PREVIEW, refused } from "../genie/fake-mcp";
 import { fakeModel, type FakeStep, providerError, TOKENS_PER_CALL } from "../genie/fake-model";
@@ -78,6 +80,7 @@ function chat(options: ChatOptions = {}) {
   const model = fakeModel("main", options.steps ?? []);
   const fallback = options.fallback ? fakeModel("fallback", options.fallback) : null;
   const events: GenieEvent[] = [];
+  const modelCalls: ModelCall[] = [];
   const deps: GenieDeps = {
     model,
     fallbackModel: fallback,
@@ -89,6 +92,7 @@ function chat(options: ChatOptions = {}) {
       }),
     store,
     now,
+    logModelCall: (call) => void modelCalls.push(call),
   };
   let messageNumber = 0;
   const message = (text: string): GenieMessage => {
@@ -99,7 +103,7 @@ function chat(options: ChatOptions = {}) {
   const send = (text: string): Promise<MessageResult> => sendMessage({ ...deps, emit }, message(text));
   // The state that the next turn would start from. It uses up a turn.
   const nextTurn = () => store.beginTurn({ userId: USER, messageId: "look", userText: "look" });
-  return { mcp, store, model, fallback, events, deps, message, send, nextTurn };
+  return { mcp, store, model, fallback, events, modelCalls, deps, message, send, nextTurn };
 }
 
 const types = (events: GenieEvent[]) => events.map((event) => event.type);
@@ -349,11 +353,59 @@ describe("time limits", () => {
 
   test.each(["request", "stream"] as const)("no first output (%s hangs) uses the fallback", async (hang) => {
     const pass = useFakeTimers();
-    const { send, model } = chat({ steps: [[{ hang }]], fallback: [say("Hello!")] });
+    const { send, model, fallback, modelCalls } = chat({ steps: [[{ hang }]], fallback: [say("Hello!")] });
     const result = send("hi");
     await vi.waitFor(() => expect(model.calls).toHaveLength(1));
+    await pass(FALLBACK_AFTER_MS - 1_000); // waitFor moves the fake timers a little too
+    expect(fallback?.calls).toHaveLength(0);
+    await pass(1_000);
+    expect(await result).toMatchObject({ status: "done", model: "fallback", durationMs: 8_000 });
+    expect(modelCalls).toEqual([
+      { model: "main", firstOutputMs: null, totalMs: 8_000, error: "TimeoutError" },
+      { model: "fallback", firstOutputMs: 0, totalMs: 0, error: null },
+    ]);
+  });
+
+  test("a later model call, and the fallback itself, get the longer time", async () => {
+    const pass = useFakeTimers();
+    const later = chat({ steps: [[{ tool: "get_menu" }], [{ hang: "request" }]], fallback: [say("no")] });
+    const result = later.send("hi");
+    await vi.waitFor(() => expect(later.model.calls).toHaveLength(2));
+    await pass(FIRST_OUTPUT_TIMEOUT_MS - 1_000); // waitFor moves the fake timers a little too
+    expect(types(later.events)).not.toContain("error");
+    await pass(1_000);
+    expect(await result).toMatchObject({ status: "failed", errorCode: "MODEL_TIMEOUT", model: "main" });
+    expect(later.fallback?.calls).toHaveLength(0); // a tool has run
+
+    const both = chat({ steps: [[{ hang: "request" }]], fallback: [[{ hang: "request" }]] });
+    const failed = both.send("hi");
+    await vi.waitFor(() => expect(both.model.calls).toHaveLength(1));
+    await pass(FALLBACK_AFTER_MS);
+    await vi.waitFor(() => expect(both.fallback?.calls).toHaveLength(1));
     await pass(FIRST_OUTPUT_TIMEOUT_MS);
-    expect(await result).toMatchObject({ status: "done", model: "fallback", durationMs: FIRST_OUTPUT_TIMEOUT_MS });
+    expect(await failed).toMatchObject({ errorCode: "MODEL_TIMEOUT", model: null, durationMs: 28_000 });
+  });
+
+  test("a retry never adds a hidden wait before the fallback, whatever the provider asks for", async () => {
+    useFakeTimers(); // the clock stands still, so any wait would hang this test
+    for (const step of ["failWith", "breakWith"] as const) {
+      const error = providerError(429, "provider says no", "30000");
+      const { send, model, modelCalls } = chat({ steps: [[{ [step]: error } as never]], fallback: [say("Hello!")] });
+      expect(await send("hi")).toMatchObject({ status: "done", model: "fallback", durationMs: 0 });
+      expect(model.calls).toHaveLength(1);
+      expect(modelCalls).toMatchObject([{ model: "main", error: expect.stringContaining("status 429") }, { error: null }]);
+    }
+  });
+
+  test("the wait before a retry in a later call counts towards its time limit", async () => {
+    const pass = useFakeTimers();
+    const steps: FakeStep[] = [[{ tool: "get_menu" }], [{ failWith: providerError(429, "provider says no", "30000") }]];
+    const { send, modelCalls } = chat({ steps, fallback: [say("no")] });
+    const result = send("hi");
+    await vi.waitFor(() => expect(modelCalls).toHaveLength(2));
+    await pass(FIRST_OUTPUT_TIMEOUT_MS);
+    expect(await result).toMatchObject({ errorCode: "MODEL_TIMEOUT", durationMs: FIRST_OUTPUT_TIMEOUT_MS });
+    expect(modelCalls).toHaveLength(2); // the retry was never sent
   });
 
   test("no first output without a fallback is MODEL_TIMEOUT", async () => {
@@ -407,9 +459,9 @@ describe("the fallback model", () => {
     ["503", providerError(503)],
     ["a connection failure", providerError()],
   ])("answers the rest of the turn after %s on the first call", async (_name, error) => {
-    const chatting = chat({ steps: [[{ failWith: error }], [{ failWith: error }], say("Main again.")], fallback });
+    const chatting = chat({ steps: [[{ failWith: error }], say("Main again.")], fallback });
     expect(await chatting.send("hi")).toMatchObject({ status: "done", reply: "Hello!", model: "fallback" });
-    expect(chatting.model.calls).toHaveLength(2);
+    expect(chatting.model.calls).toHaveLength(1); // no retry: the fallback is faster
     expect(chatting.fallback?.calls).toHaveLength(2);
     // The next turn starts with the main model again.
     expect(await chatting.send("hi")).toMatchObject({ model: "main", reply: "Main again." });
@@ -419,14 +471,15 @@ describe("the fallback model", () => {
 
   test("is used when the stream breaks before any output", async () => {
     const error = { breakWith: providerError(503) };
-    const { send } = chat({ steps: [[error], [error]], fallback });
+    const { send } = chat({ steps: [[error]], fallback });
     expect(await send("hi")).toMatchObject({ status: "done", model: "fallback" });
   });
 
   test("its own failure ends the turn, and no model answered", async () => {
     const failing: FakeStep[] = [[{ failWith: providerError(429) }], [{ failWith: providerError(429) }]];
-    const { send } = chat({ steps: failing, fallback: failing });
+    const { send, model, fallback: second } = chat({ steps: failing, fallback: failing });
     expect(await send("hi")).toMatchObject({ status: "failed", errorCode: "MODEL_RATE_LIMITED", model: null });
+    expect([model.calls.length, second?.calls.length]).toEqual([1, 2]); // the last model may retry once
   });
 
   test.each<[string, FakeStep[], string | null]>([

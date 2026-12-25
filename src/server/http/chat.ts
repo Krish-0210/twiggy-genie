@@ -15,6 +15,7 @@ import { describeError, genieError } from "@/server/genie/errors";
 import type { GenieEvent } from "@/server/genie/events";
 import { MAX_CHAT_BODY_BYTES } from "@/server/genie/limits";
 import type { McpConnection } from "@/server/genie/mcp";
+import { formatModelCall } from "@/server/genie/model-calls";
 import { getRequestToken, requireUser } from "@/server/http/auth";
 import { handleRoute, readSmallJsonBody } from "@/server/http/route";
 import type { SlidingWindowLimiter } from "@/server/lib/rate-limit";
@@ -50,7 +51,13 @@ export function createChatHandlers(deps: ChatDeps) {
         if (retryAfterSeconds > 0) throw genieError("CHAT_RATE_LIMITED", { retryAfterSeconds });
 
         const started = await startMessage(
-          { ...models, openMcp: () => deps.openMcp(token), store: deps.store, now: deps.now },
+          {
+            ...models,
+            openMcp: () => deps.openMcp(token),
+            store: deps.store,
+            now: deps.now,
+            logModelCall: (call) => console.info(formatModelCall(call)),
+          },
           { userId: user.id, profile: toProfileJson(user), messageId: input.message_id, text: input.message },
         );
         // The chat is locked now, so nothing may stop us from running the turn.

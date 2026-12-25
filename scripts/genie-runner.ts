@@ -19,7 +19,7 @@ export const PAUSE_BETWEEN_MESSAGES_MS = 15_000;
 export type Turn = { text: string; events: GenieEvent[]; cart: CartOutput }; // cart: after the turn
 
 // What the checks look at. menu has the dishes this user may eat, of every restaurant that was
-// in the cart.
+// in the cart and of the scenario's own restaurant.
 export type Run = { turns: Turn[]; menu: DishOutput[] };
 
 // What a conversation can react to. It never reads the words of a reply.
@@ -32,6 +32,7 @@ export type Check = { name: string; passed: (run: Run) => boolean };
 export type Scenario = {
   name: string;
   user: EvalTokenInput; // a fresh test user is made with this
+  restaurantId?: string; // read this menu for the checks, also when nothing gets into the cart
   talk: (say: Say) => Promise<void>;
   checks: Check[];
   readReply?: string; // set when a person has to read the reply too
@@ -59,6 +60,7 @@ export type Result = {
   tokens: number;
   durationMs: number;
   models: string[];
+  turns: { model: string | null; durationMs: number }[]; // one for each message
 };
 
 // ---------- Reading events ----------
@@ -93,6 +95,7 @@ export async function runScenarios(scenarios: Scenario[], deps: RunnerDeps) {
       result.tokens += event.input_tokens + event.output_tokens;
       result.toolCalls += event.tool_calls;
       result.durationMs += event.duration_ms;
+      result.turns.push({ model: event.model, durationMs: event.duration_ms });
       if (event.model !== null && !result.models.includes(event.model)) result.models.push(event.model);
     }
 
@@ -123,6 +126,7 @@ export async function runScenarios(scenarios: Scenario[], deps: RunnerDeps) {
       });
 
       const restaurants = new Set(turns.flatMap((turn) => (turn.cart.restaurant ? [turn.cart.restaurant.id] : [])));
+      if (scenario.restaurantId) restaurants.add(scenario.restaurantId);
       const menu: DishOutput[] = [];
       for (const id of restaurants) menu.push(...(await chat.menu(id)));
 
@@ -139,7 +143,15 @@ export async function runScenarios(scenarios: Scenario[], deps: RunnerDeps) {
   }
 
   for (const scenario of scenarios) {
-    const result: Result = { name: scenario.name, status: "NOT RUN", toolCalls: 0, tokens: 0, durationMs: 0, models: [] };
+    const result: Result = {
+      name: scenario.name,
+      status: "NOT RUN",
+      toolCalls: 0,
+      tokens: 0,
+      durationMs: 0,
+      models: [],
+      turns: [],
+    };
     results.push(result);
     if (stopped !== null) continue;
 
@@ -177,4 +189,18 @@ export function formatTable(results: Result[], mainModel: string): string {
   ];
   const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
   return rows.map((row) => row.map((cell, column) => cell.padEnd(widths[column])).join("  ").trimEnd()).join("\n");
+}
+
+// Which model answered how many messages, and how long a message took.
+export function formatModelSummary(results: Result[]): string {
+  const turns = results.flatMap((result) => result.turns);
+  if (turns.length === 0) return "No message was answered.";
+  const answered = new Map<string, number>();
+  for (const { model } of turns) answered.set(model ?? "no model", (answered.get(model ?? "no model") ?? 0) + 1);
+  const seconds = turns.map((turn) => turn.durationMs / 1000).sort((a, b) => a - b);
+  const middle = seconds[Math.floor((seconds.length - 1) / 2)];
+  return [
+    `${turns.length} messages. Answered by: ${[...answered].map(([model, count]) => `${model} ${count}`).join(", ")}.`,
+    `Time for each message: fastest ${seconds[0].toFixed(1)} s, middle ${middle.toFixed(1)} s, slowest ${seconds.at(-1)!.toFixed(1)} s.`,
+  ].join("\n");
 }

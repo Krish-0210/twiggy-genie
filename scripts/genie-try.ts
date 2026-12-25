@@ -9,17 +9,21 @@ import { createMemoryStore } from "@/server/genie/memory-store";
 import type { ToolName } from "@/server/mcp/descriptions";
 import { cartOutputSchema, menuOutputSchema } from "@/server/mcp/schemas";
 import type { EvalTokenInput } from "@/server/schemas/eval";
-import { type Chat, formatTable, runScenarios } from "./genie-runner";
+import { type Chat, formatModelSummary, formatTable, runScenarios } from "./genie-runner";
 import { SCENARIOS } from "./genie-scenarios";
 import { createPrinter, createTestUser, genieDeps, loadSettings, ScriptError, type Settings } from "./genie-shared";
 
 let logOutCurrentUser = async () => {};
+let modelCalls = 0;
 
 async function openChat(settings: Settings, input: EvalTokenInput): Promise<Chat> {
   const user = await createTestUser(settings.appUrl, input);
   logOutCurrentUser = user.logOut;
-  const deps = genieDeps(settings, user, createMemoryStore());
-  const print = createPrinter(settings.model.id);
+  const { printEvent, printModelCall } = createPrinter(settings.model.id);
+  const deps = genieDeps(settings, user, createMemoryStore(), (call) => {
+    modelCalls += 1;
+    printModelCall(call);
+  });
 
   // A read by the script itself, for the checks. It is not a call by the model.
   async function read(tool: ToolName, args: Record<string, unknown>): Promise<unknown> {
@@ -38,7 +42,7 @@ async function openChat(settings: Settings, input: EvalTokenInput): Promise<Chat
       const events: GenieEvent[] = [];
       const emit = (event: GenieEvent) => {
         events.push(event);
-        print(event);
+        printEvent(event);
       };
       const message = { userId: user.profile.id, profile: user.profile, messageId: randomUUID(), text };
       await sendMessage({ ...deps, emit }, message);
@@ -68,6 +72,8 @@ async function main() {
   const tokens = results.reduce((sum, result) => sum + result.tokens, 0);
   const seconds = results.reduce((sum, result) => sum + result.durationMs, 0) / 1000;
   console.log(`Total: ${tokens} tokens, ${seconds.toFixed(1)} s of answering (pauses not counted).`);
+  console.log(formatModelSummary(results));
+  console.log(`${modelCalls} requests to Gemini.`);
   if (stopped !== null) console.log(`The run stopped early: ${stopped}. A stop is not a pass.`);
   process.exitCode = passed ? 0 : 1;
 }

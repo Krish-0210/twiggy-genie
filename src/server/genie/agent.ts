@@ -7,9 +7,10 @@ import type { ToolName } from "@/server/mcp/descriptions";
 import { canUseFallback, describeError, FIRST_OUTPUT_LIMIT, genieError, timeoutError, toGenieError } from "./errors";
 import type { Emit, GenieEvent } from "./events";
 import { endTurn, type GateState } from "./gate";
-import { FIRST_OUTPUT_TIMEOUT_MS, MAX_STEPS_PER_MESSAGE, TURN_TIMEOUT_MS } from "./limits";
+import { FALLBACK_AFTER_MS, FIRST_OUTPUT_TIMEOUT_MS, MAX_STEPS_PER_MESSAGE, TURN_TIMEOUT_MS } from "./limits";
 import type { McpConnection } from "./mcp";
 import type { GenieModel } from "./model";
+import { type ModelCall, timeModelCalls } from "./model-calls";
 import { buildInstructions, type GenieProfile } from "./prompt";
 import { createGuardedTools, type GuardedTools } from "./tools";
 
@@ -25,6 +26,7 @@ export type TurnInput = {
   gate: GateState;
   saveGate: (state: GateState) => Promise<void>;
   emit: Emit;
+  logModelCall?: (call: ModelCall) => void; // the time of every request to a model
 };
 
 export type TurnOutcome = {
@@ -74,7 +76,13 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   }
 
   // Runs the model with its tools until it has finished its reply. Returns the new messages.
-  async function askModel(model: GenieModel, guarded: GuardedTools, instructions: string): Promise<ModelMessage[]> {
+  // hasFallback: another model is ready, so do not wait long for the first call of this one.
+  async function askModel(
+    model: GenieModel,
+    guarded: GuardedTools,
+    instructions: string,
+    hasFallback: boolean,
+  ): Promise<ModelMessage[]> {
     const controller = new AbortController();
     const abortAfter = (limit: string, ms: number) =>
       setTimeout(() => controller.abort(timeoutError(limit, ms)), ms);
@@ -83,10 +91,20 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     // Our own timer, because the SDK's firstChunkMs starts only when the provider has answered
     // the request, so it would miss a provider that does not answer at all.
     let firstOutputTimer: NodeJS.Timeout | undefined;
+    let steps = 0;
+    let modelCalls = 0;
+
+    const timedModel = timeModelCalls(model, input.now, (call, cause) => {
+      modelCalls += 1;
+      input.logModelCall?.(call);
+      // The SDK would now wait before its retry: 2 seconds, or as long as the provider asks for.
+      // The fallback model can answer in that time, so end this attempt with the real error.
+      if (hasFallback && modelCalls === 1 && call.firstOutputMs === null && cause !== null) controller.abort(cause);
+    });
 
     try {
       const result = streamText({
-        model: model.model,
+        model: timedModel,
         instructions,
         messages: [...input.history, { role: "user", content: input.userText }],
         reasoning: "low",
@@ -94,12 +112,15 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
         toolCallConcurrency: 1,
         // After a failed save the turn must end. The SDK would tell the model and continue.
         stopWhen: [isStepCount(MAX_STEPS_PER_MESSAGE), () => guarded.failure() !== null],
-        // Repeats only a request that gave no output yet. streamRetries is left out, so a stream
+        // Repeats only a request that gave no output yet, and never the first one when there is a
+        // fallback (see above). The wait counts towards the first output limit. streamRetries is left out, so a stream
         // that breaks later is never repeated.
         maxRetries: 1,
         abortSignal: controller.signal,
         onStepStart: () => {
-          firstOutputTimer = abortAfter(FIRST_OUTPUT_LIMIT, FIRST_OUTPUT_TIMEOUT_MS);
+          steps += 1;
+          const ms = hasFallback && steps === 1 ? FALLBACK_AFTER_MS : FIRST_OUTPUT_TIMEOUT_MS;
+          firstOutputTimer = abortAfter(FIRST_OUTPUT_LIMIT, ms);
         },
         onLanguageModelCallEnd: ({ usage, finishReason }) => {
           inputTokens += usage.inputTokens ?? 0;
@@ -163,25 +184,25 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     try {
       let instructions = "";
 
-      const tryModel = (model: GenieModel) =>
+      const tryModel = (model: GenieModel, hasFallback: boolean) =>
         withTools(connection, async (guarded) => {
           if (instructions === "") {
             const cart = await guarded.viewCart();
             const { profile, now } = input;
             instructions = buildInstructions({ profile, cart, gate: guarded.gate(), now: now() });
           }
-          return askModel(model, guarded, instructions);
+          return askModel(model, guarded, instructions, hasFallback);
         });
 
       try {
-        return await tryModel(input.model);
+        return await tryModel(input.model, input.fallbackModel !== null);
       } catch (cause) {
         // Only when the first model call failed: no text was sent, no model call was finished
         // and no tool has run. So the second model starts from the same point.
         const untouched = answeredBy === null && toolCalls === 0;
         if (!input.fallbackModel || !untouched || !canUseFallback(cause)) throw cause;
         console.error(`Genie uses the fallback model after: ${describeError(cause)}`);
-        return await tryModel(input.fallbackModel);
+        return await tryModel(input.fallbackModel, false);
       }
     } finally {
       await connection.close();

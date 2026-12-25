@@ -6,6 +6,7 @@ import type { GenieEvent } from "@/server/genie/events";
 import { GATE_REFUSALS } from "@/server/genie/gate";
 import { openMcp } from "@/server/genie/mcp";
 import { createGeminiModel, type GenieModel } from "@/server/genie/model";
+import { formatModelCall, type ModelCall } from "@/server/genie/model-calls";
 import type { GenieProfile } from "@/server/genie/prompt";
 import { getEnv } from "@/server/env";
 import { formatRupees } from "@/server/domain/pricing";
@@ -86,20 +87,26 @@ export async function createTestUser(appUrl: string, input: EvalTokenInput): Pro
 
 // ---------- The agent ----------
 
-export function genieDeps(settings: Settings, user: TestUser, store: ConversationStore): GenieDeps {
+export function genieDeps(
+  settings: Settings,
+  user: TestUser,
+  store: ConversationStore,
+  logModelCall: (call: ModelCall) => void,
+): GenieDeps {
   return {
     model: settings.model,
     fallbackModel: settings.fallbackModel,
     openMcp: () => openMcp({ url: settings.mcpUrl, token: user.token }),
     store,
     now: () => new Date(),
+    logModelCall,
   };
 }
 
 // ---------- Printing ----------
 
-// Returns the function that prints the events of a chat, as they arrive.
-export function createPrinter(mainModel: string): (event: GenieEvent) => void {
+// Returns the functions that print the events and the model calls of a chat, as they arrive.
+export function createPrinter(mainModel: string) {
   let inReply = false; // the reply is written piece by piece, so its line is still open
 
   function line(text: string): void {
@@ -108,7 +115,7 @@ export function createPrinter(mainModel: string): (event: GenieEvent) => void {
     console.log(text);
   }
 
-  return (event) => {
+  function printEvent(event: GenieEvent): void {
     switch (event.type) {
       case "text_delta":
         if (!inReply) process.stdout.write("Genie: ");
@@ -155,7 +162,9 @@ export function createPrinter(mainModel: string): (event: GenieEvent) => void {
         break;
       }
     }
-  };
+  }
+
+  return { printEvent, printModelCall: (call: ModelCall) => line(`  [model] ${formatModelCall(call)}`) };
 }
 
 type Lines = CartOutput["items"];

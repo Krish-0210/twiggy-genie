@@ -4,7 +4,10 @@
 export const MAX_STEPS_PER_MESSAGE = 8;
 
 export const TURN_TIMEOUT_MS = 60_000;
+// How long a model may take to start answering. The first model call of a message gets less time
+// when there is a fallback model, because the other model can still answer then.
 export const FIRST_OUTPUT_TIMEOUT_MS = 20_000;
+export const FALLBACK_AFTER_MS = 8_000;
 export const MCP_CALL_TIMEOUT_MS = 10_000;
 
 // While a turn runs, the conversation is locked. After this time the lock counts as left behind
