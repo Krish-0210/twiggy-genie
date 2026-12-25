@@ -1,0 +1,30 @@
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Hidden above the screen until the keyboard reaches it. */
+.skipLink {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 20;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  color: var(--on-caramel);
+  background: var(--caramel);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skipLink:not(:focus) {
+  transform: translateY(-200%);
+}

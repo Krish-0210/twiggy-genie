@@ -1,0 +1,121 @@
+.dialog {
+  padding: 0;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  color: var(--text);
+  background: var(--surface);
+  overscroll-behavior: contain;
+}
+
+.dialog[open] {
+  animation: appear var(--fade);
+}
+
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.center {
+  width: min(440px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  margin: auto;
+  border-radius: var(--radius-card);
+}
+
+/* Phones: from the bottom, a little lower than the screen, so the page behind it is still seen. */
+.drawer {
+  width: 100%;
+  max-width: none;
+  height: 85dvh;
+  max-height: none;
+  margin: auto 0 0;
+  border-width: 1px 0 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
+.drawer .content {
+  height: 100%;
+}
+
+.drawer .body {
+  flex: 1;
+}
+
+@media (min-width: 640px) {
+  .drawer {
+    width: 380px;
+    height: 100dvh;
+    margin: 0 0 0 auto;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+}
+
+.head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--fade),
+    color var(--fade);
+}
+
+.close:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.body {
+  min-height: 0;
+  padding: var(--space-1) var(--space-4) var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+}
+
+/* The body of a drawer can scroll, so its footer needs an edge. */
+.drawer .footer {
+  border-top: 1px solid var(--line);
+}
+
+/* On a phone the buttons of a dialog share the width, so they are easy to hit. */
+@media (max-width: 639px) {
+  .footer > * {
+    flex: 1 1 auto;
+  }
+}

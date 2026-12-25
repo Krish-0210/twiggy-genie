@@ -1,0 +1,149 @@
+.group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rows {
+  display: grid;
+  gap: var(--space-2);
+}
+
+@media (min-width: 640px) {
+  .rows {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.chip,
+.row {
+  position: relative;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control-height);
+  border: 1px solid var(--control-line);
+  cursor: pointer;
+  transition:
+    background-color var(--fade),
+    border-color var(--fade);
+}
+
+.chip {
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+  border-radius: var(--radius-chip);
+}
+
+.row {
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
+  border-radius: var(--radius-control);
+}
+
+@media (hover: hover) {
+  .chip:hover,
+  .row:hover {
+    border-color: var(--caramel);
+    background: var(--hover);
+  }
+}
+
+.chip:has(:checked),
+.row:has(:checked) {
+  border-color: var(--caramel);
+  background: var(--raised);
+}
+
+.chip:has(:focus-visible),
+.row:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.group:disabled .chip,
+.group:disabled .row {
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* The real input covers the whole choice, but only our own mark is seen. */
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.dot,
+.tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--control-line);
+  color: transparent;
+}
+
+.dot {
+  border-radius: 50%;
+}
+
+.tick {
+  border-radius: 5px;
+}
+
+.row .dot,
+.row .tick {
+  margin-top: 2px;
+}
+
+.dot::after {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.input:checked + .dot {
+  border-color: var(--caramel);
+  color: var(--caramel);
+}
+
+.input:checked + .tick {
+  border-color: var(--caramel);
+  color: var(--on-caramel);
+  background: var(--caramel);
+}
+
+.tick svg {
+  stroke-width: 3;
+}
+
+.name {
+  display: block;
+  font-weight: 500;
+}
+
+.meaning {
+  display: block;
+  color: var(--muted);
+  font-size: var(--size-small);
+}

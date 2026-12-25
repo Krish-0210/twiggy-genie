@@ -1,0 +1,135 @@
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  background: transparent;
+  font-family: var(--font-heading);
+  font-size: var(--size-body);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--fade),
+    border-color var(--fade),
+    color var(--fade);
+}
+
+.wide {
+  width: 100%;
+}
+
+.content {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+}
+
+.primary {
+  padding-inline: var(--space-5);
+  color: var(--on-action);
+  background: var(--action);
+}
+
+.secondary {
+  border-color: var(--control-line);
+}
+
+.quiet {
+  text-decoration: underline;
+  text-decoration-color: var(--control-line);
+  text-underline-offset: 4px;
+}
+
+.danger {
+  padding-inline: var(--space-5);
+  color: var(--on-danger);
+  background: var(--danger);
+}
+
+/* Touch screens keep a hover after a tap, so hover is only for a mouse. */
+@media (hover: hover) {
+  .primary:hover {
+    background: var(--action-hover);
+  }
+
+  .danger:hover {
+    background: var(--danger-hover);
+  }
+
+  .secondary:hover,
+  .quiet:hover {
+    background: var(--hover);
+  }
+
+  .secondary:hover {
+    border-color: var(--caramel);
+  }
+}
+
+.primary:active {
+  background: var(--action-press);
+}
+
+.danger:active {
+  background: var(--danger);
+}
+
+.secondary:active,
+.quiet:active {
+  color: var(--caramel);
+  background: var(--hover);
+}
+
+/* Disabled: flat and quiet in every variant, but still readable. */
+.button:disabled {
+  border-color: var(--line);
+  color: var(--muted);
+  background: transparent;
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+.quiet:disabled {
+  border-color: transparent;
+}
+
+/* Loading: the text stays in place for screen readers and keeps the width. */
+.button[aria-busy="true"] {
+  cursor: progress;
+}
+
+.button[aria-busy="true"] .content {
+  opacity: 0;
+}
+
+.spinner {
+  position: absolute;
+  animation: turn 800ms linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.4;
+    }
+  }
+}

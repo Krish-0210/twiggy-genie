@@ -1,0 +1,123 @@
+/* Base styles for plain HTML elements. Everything else is in CSS Modules next to its component. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  background: var(--background);
+  scroll-padding-top: calc(var(--header-height) + var(--space-4)); /* nothing stops under the sticky header */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  color: var(--text);
+  background: var(--background);
+  font-family: var(--font-body);
+  font-size: var(--size-body);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: var(--leading-heading);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--size-display);
+}
+
+h2 {
+  font-size: var(--size-title);
+}
+
+h3 {
+  font-size: var(--size-lead);
+}
+
+p,
+li,
+dd {
+  overflow-wrap: anywhere;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: var(--caramel);
+  text-underline-offset: 3px;
+}
+
+button,
+input,
+select,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+
+fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+svg {
+  display: block;
+  flex: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* A dialog or notice that gets focus from code, not a control: no ring needed. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+::selection {
+  color: var(--on-caramel);
+  background: var(--caramel);
+}
+
+/* The page behind an open dialog does not scroll on phones. */
+@media (pointer: coarse) {
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+}
+
+/* Only for screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Money, times and countdowns: every digit has the same width, so numbers line up and do not jump. */
+.numbers {
+  font-variant-numeric: tabular-nums;
+}

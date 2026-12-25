@@ -1,0 +1,100 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  gap: var(--space-2);
+  align-items: stretch;
+  justify-content: space-between;
+  height: var(--header-height);
+  padding-inline: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--background);
+}
+
+.wordmark {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control-height);
+  color: var(--text);
+  font-family: var(--font-heading);
+  font-size: var(--size-title);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.pot {
+  color: var(--caramel);
+}
+
+.nav {
+  display: flex;
+  /* The last word lines up with the edge of the page. */
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--space-2);
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color var(--fade);
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+.link[aria-current] {
+  color: var(--text);
+}
+
+/* The brass rim under the current section, on the line of the header. */
+.link[aria-current]::after {
+  position: absolute;
+  right: var(--space-2);
+  bottom: -1px;
+  left: var(--space-2);
+  height: 2px;
+  background: var(--caramel);
+  content: "";
+}
+
+/* Inside the header, a ring with the usual distance would be cut off. */
+.link:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--radius-control);
+}
+
+@media (min-width: 640px) {
+  .header {
+    padding-inline: var(--space-5);
+  }
+
+  .nav {
+    gap: var(--space-2);
+    margin-right: calc(-1 * var(--space-3));
+  }
+
+  .link {
+    padding-inline: var(--space-3);
+  }
+
+  .link[aria-current]::after {
+    right: var(--space-3);
+    left: var(--space-3);
+  }
+}
+
+/* Very narrow screens: the pot alone still says where the link goes. */
+@media (max-width: 339px) {
+  .wordmark {
+    gap: 0;
+    font-size: 0;
+  }
+}

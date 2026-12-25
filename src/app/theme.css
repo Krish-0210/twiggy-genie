@@ -1,0 +1,131 @@
+/*
+ * The one theme file: change the look of the app here.
+ * No other CSS file may contain a raw colour (the 3D pot has its own material colours).
+ *
+ * Contrast rules (WCAG AA):
+ * - Text on orange is always --on-action, on red --on-danger, on brass --on-caramel. White or
+ *   cream on orange is too weak.
+ * - --line is decoration only. Borders of inputs and chips use --control-line.
+ *
+ * Screen widths used in media queries (CSS variables do not work there):
+ * phone below 640px, tablet from 640px, desktop with the cart panel from 1100px.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, from the back to the front */
+  --background: #140d09;
+  --surface: #21160f;
+  --raised: #2e2017;
+  --raised-hover: #3a291d;
+  --hover: rgb(243 230 211 / 8%); /* laid over any surface */
+  --backdrop: rgb(10 6 4 / 72%); /* behind an open dialog */
+
+  /* Text */
+  --text: #f3e6d3;
+  --muted: #bfa98f;
+
+  /* Brass marks what is live, selected or linked */
+  --caramel: #d79a5b;
+  --on-caramel: #140d09;
+
+  /* The main action */
+  --action: #e8743b;
+  --action-hover: #f28a55;
+  --action-press: #d5662f;
+  --on-action: #140d09;
+
+  /* States */
+  --veg: #8fb573;
+  --danger: #e5604d;
+  --danger-hover: #ee7869;
+  --on-danger: #140d09;
+
+  /* Lines */
+  --line: #4a3526;
+  --control-line: #8a6e55;
+  --focus: var(--caramel);
+
+  /* The paper bill: the only light object in the app */
+  --paper: #f3e6d3;
+  --paper-ink: #140d09;
+  --paper-muted: #6b5340;
+  --paper-danger: #a93424;
+  --paper-danger-hover: #8f2a1c;
+  --paper-line: #cdb797;
+  --paper-veg: #45702c;
+  --paper-caramel: #8a5218;
+  --paper-hover: rgb(20 13 9 / 8%);
+
+  /* Landing page backgrounds, in scroll order */
+  --scene-1: #140d09;
+  --scene-2: #2a140b;
+  --scene-3: #3a1d0e;
+  --scene-4: #21160f;
+
+  /* Fonts (loaded in layout.tsx) */
+  --font-heading: var(--font-bricolage), system-ui, sans-serif;
+  --font-body: var(--font-figtree), system-ui, sans-serif;
+
+  /* Text sizes. Inputs use 16px, so phones do not zoom in. */
+  --size-small: 0.8125rem; /* 13 */
+  --size-body: 0.9375rem; /* 15 */
+  --size-input: 1rem; /* 16 */
+  --size-lead: 1.0625rem; /* 17 */
+  --size-title: 1.3125rem; /* 21 */
+  --size-display: 1.75rem; /* 28 */
+  --leading-body: 1.5;
+  --leading-heading: 1.15;
+
+  /* Spacing, on a 4px base */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+
+  /* Corners */
+  --radius-control: 8px;
+  --radius-card: 14px;
+  --radius-chip: 999px;
+
+  /* Sizes and motion */
+  --control-height: 44px;
+  --header-height: 56px;
+  --fade: 120ms ease-out;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --header-height: 64px;
+  }
+}
+
+/*
+ * Put data-surface="paper" on an element and every shared part inside it uses the paper colours.
+ */
+[data-surface="paper"] {
+  color-scheme: light;
+  color: var(--paper-ink);
+  background: var(--paper);
+
+  --background: var(--paper);
+  --surface: var(--paper);
+  --raised: var(--paper);
+  --text: var(--paper-ink);
+  --muted: var(--paper-muted);
+  --danger: var(--paper-danger);
+  --danger-hover: var(--paper-danger-hover);
+  --on-danger: var(--paper);
+  --line: var(--paper-line);
+  --control-line: var(--paper-muted);
+  --veg: var(--paper-veg);
+  --caramel: var(--paper-caramel);
+  --on-caramel: var(--paper);
+  --focus: var(--paper-ink);
+  --hover: var(--paper-hover);
+}

@@ -1,0 +1,51 @@
+.notice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.icon {
+  margin-top: 1px;
+  color: var(--caramel);
+}
+
+.success .icon {
+  color: var(--veg);
+}
+
+.error {
+  border-color: var(--danger);
+}
+
+.error .icon {
+  color: var(--danger);
+}
+
+.title {
+  font-weight: 600;
+}
+
+.body {
+  color: var(--muted);
+}
+
+/* On phones the action is under the text, from tablets on it is beside it. */
+.action {
+  grid-column: 2;
+}
+
+@media (min-width: 640px) {
+  .notice:has(.action) {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+  }
+
+  .action {
+    grid-column: 3;
+  }
+}

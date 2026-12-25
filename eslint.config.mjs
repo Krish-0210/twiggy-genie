@@ -23,6 +23,25 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Browser code: no server code or key may reach it. Types are fine, because they vanish in the
+  // build, and src/server/domain is pure code without secrets.
+  {
+    files: ["src/client/**"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(@/|(\\.\\./)+)server/(?!domain/)",
+              allowTypeImports: true,
+              message: "src/client may import types from the server, and real code only from src/server/domain.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
