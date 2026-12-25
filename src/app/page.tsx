@@ -62,7 +62,7 @@ function Apps() {
           goes through without a preview first.
         </p>
       </div>
-      <div className={styles.toolsArea}>
+      <div>
         <dl className={styles.tools}>
           {TOOLS.map(({ step, names }) => (
             <div key={step}>

@@ -441,6 +441,7 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 - Dish cards show what a search or menu found, not always the dishes Genie recommends.
 - After a refresh in the middle of a reply, its steps and words appear only when it is finished.
 - The countdown of the preview uses the browser's clock. The server still refuses an expired id.
+- Two open tabs do not know about each other. If one tab makes a new preview, the other still shows the old bill, and its Confirm sends a "yes" that applies to the new one. A refresh shows the right bill.
 - The order list shows the last 20 orders.
 - The live pot reaches 60 frames a second on average, not steadily, on a simple graphics chip.
 

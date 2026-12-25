@@ -52,14 +52,6 @@ export function CrossIcon(props: IconProps) {
   );
 }
 
-export function PlusIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M12 5.5v13M5.5 12h13" />
-    </Icon>
-  );
-}
-
 // Points down. Turn it with CSS for an open section.
 export function ChevronIcon(props: IconProps) {
   return (

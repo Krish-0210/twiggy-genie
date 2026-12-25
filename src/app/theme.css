@@ -1,6 +1,7 @@
 /*
  * The one theme file: change the look of the app here.
- * No other CSS file may contain a raw colour (the 3D pot has its own material colours).
+ * No other CSS file may contain a raw colour (the 3D pot has its own material colours, and a mask
+ * uses #000, which is never seen).
  *
  * Contrast rules (WCAG AA):
  * - Text on orange is always --on-action, on red --on-danger, on brass --on-caramel. White or

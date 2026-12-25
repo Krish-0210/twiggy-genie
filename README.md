@@ -1601,7 +1601,7 @@ Stage 5 (the screens, the landing page with its 3D pot, and the browser test) wa
 
 **What the AI did**
 
-- Planned the stage, then wrote the code, tests and documentation, one task per commit (tasks 43 to 55).
+- Planned the stage, then wrote the code, tests and documentation, one commit per task (tasks 43 to 55; the pot and the steam, 53 and 54, are three commits).
 - Looked at the screens in a real browser at 375, 768 and 1440 px, saved screenshots, and fixed what looked weak.
 - Ran the chat screen with real Gemini and recorded what happened and what was not tried.
 - Corrected on the way, for example:
