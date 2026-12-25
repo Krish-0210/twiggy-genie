@@ -39,11 +39,11 @@ const envSchema = z.object({
         .array(z.string().regex(HOSTNAME_RE, `each entry must be a hostname: ${HOSTNAME_HINT}`))
         .min(1, `the list is empty: ${HOSTNAME_HINT}`),
     ),
-  // Genie (the chat agent). Only sending a chat message needs the key and the model.
+  // Genie (the chat agent). Only sending a chat message needs the key.
   GEMINI_API_KEY: optionalText,
-  GEMINI_MODEL: optionalText,
-  // A second model for when the first one is rate limited or down. Without it there is no fallback.
-  GEMINI_FALLBACK_MODEL: optionalText,
+  GEMINI_MODEL: optionalText.transform((value) => value ?? "gemini-3.5-flash-lite"),
+  // A second model for when the first one is slow, rate limited or down. Blank: no fallback.
+  GEMINI_FALLBACK_MODEL: z.string().trim().default("gemini-helium").transform((value) => value || undefined),
   // Where Genie finds its tools: our own /mcp endpoint.
   GENIE_MCP_URL: z.preprocess(
     (value) => (typeof value === "string" ? value.trim() || undefined : value),

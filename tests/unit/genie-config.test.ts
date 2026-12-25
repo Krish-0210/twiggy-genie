@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { APICallError, RetryError, StreamProviderError } from "ai";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { getEnv } from "@/server/env";
@@ -21,8 +23,19 @@ describe("Gemini settings", () => {
     vi.stubEnv("GENIE_MCP_URL", value);
 
     const env = getEnv();
-    for (const name of names) expect(env[name]).toBeUndefined();
+    expect(env.GEMINI_API_KEY).toBeUndefined();
+    expect(env.GEMINI_MODEL).toBe("gemini-3.5-flash-lite");
+    // Missing means the default. Blank switches the fallback off.
+    expect(env.GEMINI_FALLBACK_MODEL).toBe(value === undefined ? "gemini-helium" : undefined);
     expect(env.GENIE_MCP_URL).toBe("http://127.0.0.1:3000/mcp");
+  });
+
+  test(".env.example has the same models and limits as the code", () => {
+    const example = parseEnv(readFileSync(".env.example", "utf8"));
+    vi.stubEnv("DATABASE_URL", example.DATABASE_URL);
+    for (const name of names) vi.stubEnv(name, undefined);
+    const env = getEnv();
+    for (const name of names) expect(String(env[name] ?? "")).toBe(example[name]);
   });
 
   test("values are trimmed", () => {
