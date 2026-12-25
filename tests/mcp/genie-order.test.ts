@@ -56,6 +56,18 @@ describe("ordering", () => {
     expect(await chat.cart()).toEqual({});
   });
 
+  test('"order X" gets the preview in the same turn, but the order needs a later yes', async () => {
+    const chat = await startChat();
+    // This model also tries to place it at once.
+    const first = await chat.send("order one mysore masala dosa", [add("D0001"), preview, place(), say("Place it?")]);
+    expect(first.tools).toEqual(["add_to_cart ok", "preview_order ok", "place_order CONFIRM_IN_LATER_TURN"]);
+    expect(eventOf(first.events, "confirmation_request").kind).toBe("order");
+    expect([chat.placeCallsSent(), await chat.orderCount()]).toEqual([0, 0]);
+
+    await chat.send("yes 👍", [place(), say("Placed.")]);
+    expect(await chat.orderCount()).toBe(1);
+  });
+
   test("above Rs 2,000: the server asks once more, and only the second yes places the order", async () => {
     const chat = await startChat(HIGH_VALUE_USER);
     const first = await chat.send("nine jeera rice", [add("D1001", 9), preview, say("Rs 2,052. Shall I place it?")]);
