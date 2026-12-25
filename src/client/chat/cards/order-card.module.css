@@ -1,0 +1,46 @@
+.order {
+  max-width: 440px;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--caramel);
+  border-radius: 50%;
+  color: var(--caramel);
+}
+
+.placed {
+  color: var(--on-caramel);
+  background: var(--caramel);
+}
+
+.cancelled {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.body h2 {
+  margin-bottom: var(--space-1);
+}
+
+.kind,
+.meta {
+  color: var(--muted);
+}
+
+.kind {
+  font-size: var(--size-small);
+}
+
+.link {
+  grid-column: 1 / -1;
+}

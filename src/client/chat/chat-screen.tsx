@@ -21,7 +21,7 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
   const [openDialog, setOpenDialog] = useState<"cart" | "clear" | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
-  const { isAway, jumpToEnd } = useFollow(turns, chat.problem ?? activity);
+  const { isAway, jumpToEnd } = useFollow(messagesRef, turns, chat.problem ?? activity);
 
   // The clock only runs while there is a preview that can still be confirmed.
   const card = confirmationCard(turns, chat.now);

@@ -1,0 +1,42 @@
+.answer {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.time {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--muted);
+}
+
+.time strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.short,
+.short strong {
+  color: var(--danger);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Confirm takes the free space. When a long text pushes Cancel to its own line, Cancel fills that. */
+.confirm {
+  flex: 999 1 auto;
+}
+
+.cancel {
+  flex: 1 1 auto;
+}
+
+.note {
+  color: var(--muted);
+  font-size: var(--size-small);
+  text-wrap: balance;
+}

@@ -1,7 +1,10 @@
-// The cards under one reply. A plain version for now: it has every state, but no look yet.
-import { formatCountdown, formatCount, formatRupees } from "@/client/format";
-import { messageFor } from "@/client/messages";
-import { Button, LinkButton } from "@/client/ui/button";
+// The cards under one reply, in the order they are read: dishes, preview, order.
+import { Bill } from "./cards/bill";
+import { ClosedPreview } from "./cards/closed-preview";
+import { DishCards } from "./cards/dish-cards";
+import { OrderCard } from "./cards/order-card";
+import { closedText, millisLeft, previewCardOf, shouldFoldDishes, spokenTime, wasAsked, type PreviewCard } from "./cards/rules";
+import { SecondCheck } from "./cards/second-check";
 import { CANCEL_MESSAGE, canAnswer, YES_MESSAGE, type ConfirmationCard } from "./confirmation";
 import type { Turn } from "./types";
 
@@ -17,48 +20,42 @@ export function TurnCards({ turn, card, busy, now, onSend }: TurnCardsProps) {
   // The words come first. A card above them would be pushed down line by line.
   if (turn.status === "running") return null;
 
+  const previewCard = previewCardOf(turn, card);
   return (
     <>
       {turn.dishes.length > 0 && (
-        <p>
-          {formatCount(turn.dishes.length, "dish", "dishes")} found: {turn.dishes.map(({ name }) => name).join(", ")}
-        </p>
+        <DishCards dishes={turn.dishes} folded={shouldFoldDishes(turn)} busy={busy} onSend={onSend} />
       )}
-      {card.state !== "none" && card.messageId === turn.messageId && (
-        <Confirmation card={card} busy={busy} now={now} onSend={onSend} />
+      {previewCard ? (
+        <Confirmation card={previewCard} busy={busy} now={now} onSend={onSend} />
+      ) : (
+        turn.preview && (wasAsked(turn) ? <ClosedPreview preview={turn.preview} /> : <Bill preview={turn.preview} />)
       )}
+      {/* Comes from order_updated only. What the reply says about an order is never a card. */}
+      {turn.order && <OrderCard order={turn.order.order} placed={turn.order.placed} />}
     </>
   );
 }
 
-function Confirmation({ card, busy, now, onSend }: Omit<TurnCardsProps, "turn">) {
-  switch (card.state) {
-    case "none":
-      return null;
-    case "placed":
-      return <LinkButton href={`/orders/${card.order.order_id}`}>Order placed. Follow it</LinkButton>;
-    case "expired":
-      return <p>This preview has expired. Ask Genie for a fresh preview.</p>;
-    case "dropped":
-      return <p>This preview is closed. {card.code && messageFor(card.code).title}</p>;
-    default: {
-      const disabled = !canAnswer(card, busy);
-      const { preview } = card;
-      return (
-        <>
-          <p>
-            {preview.restaurant.name}: {preview.items.map((item) => `${item.quantity} × ${item.name}`).join(", ")}.{" "}
-            {formatRupees(preview.total)} to {preview.delivery_address.line}. Valid for{" "}
-            {formatCountdown(Date.parse(card.expiresAt) - now.getTime())}.
-          </p>
-          <Button disabled={disabled} onClick={() => onSend(YES_MESSAGE)}>
-            {card.state === "high_value" ? `Yes, place it for ${formatRupees(preview.total)}` : "Confirm"}
-          </Button>
-          <Button variant="quiet" disabled={disabled} onClick={() => onSend(CANCEL_MESSAGE)}>
-            Cancel
-          </Button>
-        </>
-      );
-    }
-  }
+type ConfirmationProps = { card: PreviewCard } & Pick<TurnCardsProps, "busy" | "now" | "onSend">;
+
+function Confirmation({ card, busy, now, onSend }: ConfirmationProps) {
+  const answer = {
+    msLeft: millisLeft(card, now),
+    disabled: !canAnswer(card, busy),
+    onConfirm: () => onSend(YES_MESSAGE),
+    onCancel: () => onSend(CANCEL_MESSAGE),
+  };
+  return (
+    <>
+      {card.state === "order" && <Bill preview={card.preview} answer={answer} />}
+      {card.state === "high_value" && <SecondCheck preview={card.preview} answer={answer} />}
+      {(card.state === "expired" || card.state === "dropped") && (
+        <ClosedPreview preview={card.preview} why={closedText(card)} />
+      )}
+      <p role="status" className="visually-hidden">
+        {spokenTime(card, now)}
+      </p>
+    </>
+  );
 }

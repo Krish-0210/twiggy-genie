@@ -6,6 +6,7 @@
 .turn {
   display: grid;
   gap: var(--space-4);
+  scroll-margin-top: 52px; /* the bar under the header */
 }
 
 /* The user: a raised block on the right. */
@@ -43,6 +44,11 @@
 }
 
 /* Cards use the full width on phones and line up with the text above that. */
+.cards {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .cards:empty {
   display: none;
 }

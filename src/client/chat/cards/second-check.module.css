@@ -1,0 +1,33 @@
+.card {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 440px;
+  padding: var(--space-5);
+  border: 2px solid var(--action);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+}
+
+.title {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  font-size: var(--size-lead);
+}
+
+.title svg {
+  color: var(--action);
+}
+
+.total {
+  font-family: var(--font-heading);
+  font-size: var(--size-display);
+  font-weight: 700;
+  line-height: var(--leading-heading);
+}
+
+.what {
+  margin-top: var(--space-1);
+  color: var(--muted);
+}

@@ -1,0 +1,23 @@
+.closed {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  max-width: 440px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+
+.closed p {
+  text-wrap: pretty;
+}
+
+.closed svg {
+  margin-top: 1px;
+}
+
+.what {
+  color: var(--text);
+  font-weight: 600;
+}

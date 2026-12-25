@@ -1,0 +1,125 @@
+.fold {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0;
+  margin-block: -10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color var(--fade);
+}
+
+.fold:hover {
+  color: var(--text);
+}
+
+.fold svg {
+  transform: rotate(-90deg);
+}
+
+.fold[aria-expanded="true"] svg {
+  transform: none;
+}
+
+.fold + .dishes {
+  margin-top: var(--space-4);
+}
+
+/* Like a menu: the dishes share one sheet with lines between them. The lines are the gaps, where
+   the sheet behind shows through. */
+.dishes {
+  display: grid;
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--line);
+  overflow: hidden;
+}
+
+.dishes[hidden] {
+  display: none;
+}
+
+.dish {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: var(--space-1) var(--space-2);
+  grid-template-rows: auto 1fr; /* a higher neighbour leaves its free space below the facts */
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+}
+
+/* Two rows: mark, name and price, then what is known about the dish and the button. The button is
+   wider than the price, so the name may reach over it. */
+.dish > :first-child {
+  align-self: start;
+  margin-top: 4px;
+}
+
+.dish h3 {
+  grid-column: 2 / 4;
+  font-size: var(--size-input);
+  line-height: 1.35;
+}
+
+.about {
+  grid-column: 2;
+}
+
+.restaurant {
+  color: var(--muted);
+  font-size: var(--size-small);
+}
+
+.facts,
+.facts > span {
+  display: flex;
+  align-items: center;
+}
+
+.facts {
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  font-size: var(--size-small);
+}
+
+.facts > span {
+  gap: var(--space-1);
+}
+
+.facts > span > svg {
+  color: var(--caramel);
+}
+
+.price {
+  font-family: var(--font-heading);
+  font-size: var(--size-input);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.dish .add {
+  place-self: end;
+  min-width: 64px;
+  grid-column: 3 / 5;
+  padding-inline: var(--space-3);
+}
+
+@media (min-width: 640px) {
+  .dishes {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .dish {
+    padding: var(--space-3);
+  }
+
+  /* An odd last dish takes the whole row, so the sheet has no empty corner. */
+  .dish:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
