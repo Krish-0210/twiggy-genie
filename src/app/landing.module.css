@@ -5,19 +5,6 @@
   background-color: var(--scene-1);
 }
 
-/*
- * globals.css keeps the space of the header free with scroll-padding. The browser then also takes
- * the links in the sticky header for hidden, and scrolls when one gets the focus. That would move
- * the stage, so here the targets below the header keep the distance themselves.
- */
-html:has(.page) {
-  scroll-padding-top: 0;
-}
-
-.page main :is(section, a) {
-  scroll-margin-top: calc(var(--header-height) + var(--space-4));
-}
-
 .skipLink {
   composes: skipLink from "./(app)/layout.module.css";
 }
@@ -30,6 +17,10 @@ html:has(.page) {
 
 /* On the stage with the pot in the middle it takes two lines. */
 @media (min-width: 900px) {
+  .tools dd {
+    font-size: clamp(var(--size-small), 1.55vw, var(--size-title)); /* a tool name fits on one line */
+  }
+
   .headline em {
     display: block;
   }

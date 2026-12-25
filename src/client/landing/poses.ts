@@ -17,15 +17,15 @@ export type Pose = {
 const POSES: Record<Layout, Pose[]> = {
   wide: [
     { x: 0.5, y: 0.66, height: 0.52, tilt: 0, turn: 0, lid: 0, steam: 0.7 },
-    { x: 0.745, y: 0.56, height: 0.56, tilt: -0.07, turn: 0.6, lid: 0, steam: 0.5 },
+    { x: 0.745, y: 0.61, height: 0.54, tilt: -0.07, turn: 0.6, lid: 0, steam: 0.5 },
     { x: 0.255, y: 0.63, height: 0.48, tilt: 0.05, turn: 2.9, lid: 1, steam: 1 },
     { x: 0.745, y: 0.58, height: 0.56, tilt: 0, turn: 5.6, lid: 0, steam: 0.15 },
   ],
   narrow: [
-    { x: 0.5, y: 0.41, height: 0.29, tilt: 0, turn: 0, lid: 0, steam: 0.7 },
-    { x: 0.5, y: 0.31, height: 0.27, tilt: -0.07, turn: 0.6, lid: 0, steam: 0.5 },
-    { x: 0.5, y: 0.31, height: 0.22, tilt: 0.05, turn: 2.9, lid: 1, steam: 1 },
-    { x: 0.5, y: 0.27, height: 0.24, tilt: 0, turn: 5.6, lid: 0, steam: 0.15 },
+    { x: 0.5, y: 0.42, height: 0.31, tilt: 0, turn: 0, lid: 0, steam: 0.7 },
+    { x: 0.5, y: 0.32, height: 0.25, tilt: -0.07, turn: 0.6, lid: 0, steam: 0.5 },
+    { x: 0.5, y: 0.3, height: 0.21, tilt: 0.05, turn: 2.9, lid: 1, steam: 1 },
+    { x: 0.5, y: 0.262, height: 0.225, tilt: 0, turn: 5.6, lid: 0, steam: 0.15 },
   ],
 };
 

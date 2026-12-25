@@ -1,7 +1,12 @@
-/* Without the stage: a picture in the normal flow, between the name and the headline. */
+/* Without the stage: a picture in the normal flow. Its steam rises in front of the name. */
 .still {
-  height: min(44vh, 380px);
-  margin-inline: auto;
+  --picture-height: min(84vh, 670px, 112vw);
+
+  position: relative;
+  display: block;
+  width: auto;
+  height: var(--picture-height);
+  margin: max(var(--picture-height) * -0.4, -31vw) auto 0; /* not higher than the name */
 }
 
 /* The same rule as STAGE_MEDIA in progress.ts */
@@ -12,14 +17,40 @@
     pointer-events: none;
   }
 
-  /* In the drawing the closed pot is 0.713 of the height, and its centre is 57% from the top. */
+  /* The steam in the picture ends below the header, like the live steam. */
+  .picture {
+    position: absolute;
+    inset: 0;
+    mask-image: linear-gradient(transparent var(--header-height), #000 calc(var(--header-height) + 5svh));
+  }
+
+  /* In the picture the closed pot is 0.535 of the height, and its centre is 66% from the top. */
   .still {
     position: absolute;
     top: calc(var(--y, var(--narrow-y)) * 100%);
     left: calc(var(--x, var(--narrow-x)) * 100%);
-    height: calc(var(--height, var(--narrow-height)) * 100% / 0.713);
-    transform: translate(-50%, -57%) rotate(calc(var(--tilt, var(--narrow-tilt)) * 1rad));
-    transform-origin: 50% 57%;
+    height: calc(var(--height, var(--narrow-height)) * 100% / 0.535);
+    transform: translate(-50%, -66%) rotate(calc(var(--tilt, var(--narrow-tilt)) * 1rad));
+    transform-origin: 50% 66%;
+    max-width: none;
+    margin: 0;
+  }
+
+  /* The live pot fades in over the picture. Only then the picture goes, so nothing shines through. */
+  .live {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+
+  [data-pot="live"] > .live {
+    opacity: 1;
+    transition: opacity 600ms ease;
+  }
+
+  [data-pot="live"] > .picture {
+    opacity: 0;
+    transition: opacity 300ms ease 600ms;
   }
 }
 
@@ -27,7 +58,7 @@
   .still {
     top: calc(var(--y, var(--wide-y)) * 100%);
     left: calc(var(--x, var(--wide-x)) * 100%);
-    height: calc(var(--height, var(--wide-height)) * 100% / 0.713);
-    transform: translate(-50%, -57%) rotate(calc(var(--tilt, var(--wide-tilt)) * 1rad));
+    height: calc(var(--height, var(--wide-height)) * 100% / 0.535);
+    transform: translate(-50%, -66%) rotate(calc(var(--tilt, var(--wide-tilt)) * 1rad));
   }
 }

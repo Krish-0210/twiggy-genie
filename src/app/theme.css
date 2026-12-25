@@ -58,6 +58,9 @@
   --paper-caramel: #8a5218;
   --paper-hover: rgb(20 13 9 / 8%);
 
+  /* Landing page: the large name behind the pot (3:1 on the background) */
+  --clay: #9a4720;
+
   /* Landing page backgrounds, in scroll order */
   --scene-1: #140d09;
   --scene-2: #2a140b;

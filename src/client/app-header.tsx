@@ -33,10 +33,11 @@ export function AppHeader() {
   );
 }
 
-// The name with the pot, a link to the start page. Also for the log in and sign up pages.
+// The name with the pot, a link to the start page. Also for the log in and sign up pages. No prefetch,
+// because the start page has much more code than the app and few people go back to it.
 export function Wordmark() {
   return (
-    <Link href="/" className={styles.wordmark}>
+    <Link href="/" prefetch={false} className={styles.wordmark}>
       <HandiIcon size={28} className={styles.pot} />
       Twiggy
     </Link>

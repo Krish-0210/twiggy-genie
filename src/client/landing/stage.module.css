@@ -19,7 +19,7 @@
   font-weight: 800;
   letter-spacing: -0.005em;
   line-height: 0.86;
-  color: var(--action);
+  color: var(--clay); /* darker than the pot and the steam in front of it */
   text-align: center;
   white-space: nowrap;
 }
@@ -143,7 +143,7 @@
   }
 
   .hero {
-    inset-block-start: 58svh;
+    inset-block-start: min(63svh, 100svh - 225px);
   }
 
   .right {

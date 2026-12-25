@@ -42,8 +42,8 @@ export function Stage({ headline }: { headline: ReactNode }) {
         // The old text leaves before the pot arrives, and the new text comes when it has passed.
         MOVES.forEach(({ from, to }, index) => {
           timeline
-            .to(panels[index], { opacity: 0, y: -24, pointerEvents: "none" }, from)
-            .fromTo(panels[index + 1], { opacity: 0, y: 24 }, { opacity: 1, y: 0, pointerEvents: "auto" }, to - 0.04)
+            .to(panels[index], { opacity: 0, pointerEvents: "none" }, from)
+            .fromTo(panels[index + 1], { opacity: 0, y: 24 }, { opacity: 1, y: 0, pointerEvents: "auto" }, to - 0.03)
             .fromTo(
               page,
               { backgroundColor: tone(index + 1) },
