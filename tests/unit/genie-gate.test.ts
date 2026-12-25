@@ -380,11 +380,15 @@ describe("isClearYes", () => {
     ...["YES", "  Yes!  ", "yesss", "haaan", "okkk", "Yes, please.", "ok, thank you", "haan ji", "haan bhai, kar do"],
     ...["yes, place the order now", "“yes”", "go-ahead", "yes\nplace it", "kar do kar do", "yes and place it"],
     ...["place order", "place my order please", "haan kr do", "confirm my order", "yes, place this order"],
+    ...["yes 👍", "Yes!! 👍🏽", "haan 🙏", "ok 👌", "yes ✅✅", "👍 yes", "yes👍", "yes ❤️", "ok :)", "yes :-)", "sure :D", "kar do 😊🎉"],
   ];
 
   const notYes = [
     // Empty, filler or signs only
-    ...["", "   ", "please", "thanks", "the order", "my order please", "...", "!!!", "👍"],
+    ...["", "   ", "please", "thanks", "the order", "my order please", "...", "!!!", "👍", "👍👍", ":)"],
+    // A friendly sign does not turn anything else into a yes
+    ...["no 👍", "yes no 👍", "nahi 🙏", "yes but make it two 👍", "you sure 👍", "yes? 👍", "yes 2 👍", "wait 😊"],
+    ...["yes 🤔", "yes 👍👎", "ok 😡", "yes 🙃"],
     // Half of a phrase
     ...["do", "kar", "do kar", "go", "place", "haan do", "order", "hai"],
     // A no
@@ -398,7 +402,7 @@ describe("isClearYes", () => {
     ...["yes but make it two", "haan ek aur naan", "yes 2", "ok 2x", "yes with extra naan", "ok remove the naan"],
     ...["place order for two", "place my order later", "yes, to my office", "haan lekin kam spicy", "place the order for two", "do it tomorrow"],
     // Joined to something else
-    ...["yes/no", "yes👎", "yesterday", "yes+naan", "oks"],
+    ...["yes👍naan", "yes :dosa", "yes/no", "yes👎", "yesterday", "yes+naan", "oks"],
   ];
 
   test.each(yes)("yes: %j", (text) => {

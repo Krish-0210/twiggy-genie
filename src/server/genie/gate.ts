@@ -234,12 +234,17 @@ const YES = new Set(YES_PHRASES.map(squeeze));
 const FILLER = new Set(FILLER_WORDS.map(squeeze));
 const LONGEST_PHRASE = 3; // words in "place the order"
 
+// Friendly signs that change nothing next to a yes: "yes 👍", "haan 🙏", "ok :)". On their own they
+// are not a yes. Every sign that is not listed (👎, 🤔) still means "ask again".
+const FRIENDLY_SIGNS =
+  /(?:[👍👌🙏🙌👏💯🔥🎉🥳✅✔❤♥🧡💛💚💙💜😀😃😄😁😊🙂😋😍🤩🤗😇😎]|[:;]-?[)d](?!\w))[\u{1F3FB}-\u{1F3FF}\uFE0F]*/gu;
+
 // True only when the message has a yes and every other word is filler. It is a list of what is
-// allowed, so a no, a change, a number, an emoji or any new word means "ask the user again".
+// allowed, so a no, a change, a number, an unlisted emoji or any new word means "ask the user again".
 // A wrong false costs one more question. A wrong true could place an order.
 export function isClearYes(message: string): boolean {
   // "?" and every other sign not listed here stays in its word, so that word is on no list.
-  const cleaned = squeeze(message.toLowerCase()).replace(/[.,!;:'"‘’“”…–—-]/g, " ");
+  const cleaned = squeeze(message.toLowerCase()).replace(FRIENDLY_SIGNS, " ").replace(/[.,!;:'"‘’“”…–—-]/g, " ");
   // "you" is filler only in "thank you": "you sure" is a question.
   const words = cleaned.trim().replace(/\bthank\s+you\b/g, "thanks").split(/\s+/);
   // "ha" is a yes, but "ha ha" is laughter.
