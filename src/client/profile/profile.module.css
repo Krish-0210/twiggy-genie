@@ -1,0 +1,103 @@
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-5);
+}
+
+@media (min-width: 640px) {
+  .section {
+    padding: var(--space-2);
+  }
+}
+
+.who {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+/* The first letter in a brass ring, like the knob of a lid seen from above. */
+.initial {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--caramel);
+  border-radius: 50%;
+  background: var(--raised);
+  font-family: var(--font-heading);
+  font-size: var(--size-title);
+  font-weight: 700;
+}
+
+.whoName {
+  font-family: var(--font-heading);
+  font-size: var(--size-lead);
+  font-weight: 700;
+}
+
+.email {
+  color: var(--muted);
+}
+
+.pin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px dashed var(--control-line);
+  border-radius: var(--radius-control);
+}
+
+.pinState {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.pinState svg {
+  color: var(--caramel);
+}
+
+.pinActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.saveBar {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--caramel);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  font-weight: 600;
+}
+
+.saveActions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.logOut {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}

@@ -1,0 +1,226 @@
+.shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.column {
+  padding: var(--space-6) var(--space-4) var(--space-7);
+}
+
+.content {
+  display: grid;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+}
+
+.head {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.intro {
+  margin-top: var(--space-2);
+  color: var(--muted);
+}
+
+.smallPot {
+  width: 76px;
+  height: auto;
+}
+
+/* The wall */
+.wall {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.wideOnly {
+  display: none;
+}
+
+.wallContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 480px;
+  padding: var(--space-6) var(--space-4);
+  margin-inline: auto;
+}
+
+.headline {
+  font-family: var(--font-heading);
+  font-size: var(--size-title);
+  font-weight: 700;
+  line-height: var(--leading-heading);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.pot {
+  display: none;
+}
+
+/* Form */
+.form {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.group {
+  display: grid;
+  gap: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.group > h2 {
+  font-size: var(--size-lead);
+  color: var(--caramel);
+}
+
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.switch a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  font-weight: 600;
+}
+
+/* Promises on the log in wall: a brass thread joins them. */
+.promises {
+  display: grid;
+}
+
+.promises li {
+  position: relative;
+  padding: 0 0 var(--space-4) var(--space-5);
+}
+
+.promises li::before {
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--caramel);
+  content: "";
+}
+
+.promises li:not(:last-child)::after {
+  position: absolute;
+  top: 20px;
+  bottom: -3px;
+  left: 4px;
+  width: 1px;
+  background: var(--control-line);
+  content: "";
+}
+
+.promises strong {
+  display: block;
+  font-weight: 600;
+}
+
+.promises span {
+  color: var(--muted);
+}
+
+/* House rules on the sign up wall, filled in as the form is filled in. */
+.rules {
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--caramel);
+  border-radius: var(--radius-card);
+  background: var(--background);
+}
+
+.rules h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--size-lead);
+}
+
+.rules dl > div {
+  display: flex;
+  gap: var(--space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  padding-block: var(--space-3);
+  border-top: 1px dashed var(--line);
+}
+
+.rules dt {
+  flex: none;
+  color: var(--muted);
+}
+
+.rules dd {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  text-align: right;
+}
+
+@media (min-width: 900px) {
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(360px, 5fr) 7fr;
+  }
+
+  .column {
+    display: grid;
+    grid-column: 2;
+    grid-row: 1;
+    align-content: center;
+    padding: var(--space-7) var(--space-6);
+  }
+
+  .smallPot {
+    display: none;
+  }
+
+  .wall,
+  .wideOnly {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+    border-top: 0;
+    border-right: 1px solid var(--line);
+  }
+
+  /* Stays in view while a long form scrolls. */
+  .wallContent {
+    position: sticky;
+    top: var(--header-height);
+    height: calc(100dvh - var(--header-height));
+    min-height: 520px;
+    max-width: 440px;
+    padding: var(--space-7) var(--space-6) var(--space-6);
+  }
+
+  .headline {
+    font-size: clamp(1.75rem, 3vw, 2.5rem);
+  }
+
+  .pot {
+    display: block;
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    max-height: 300px;
+    margin-top: auto;
+  }
+}
