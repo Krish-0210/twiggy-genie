@@ -20,6 +20,13 @@ const optionalText = z
   .transform((value) => value || undefined)
   .optional();
 
+// A whole number of 1 or more. Blank or missing: the default.
+const countWithDefault = (value: number) =>
+  z.preprocess(
+    (text) => (typeof text === "string" ? text.trim() || undefined : text),
+    z.coerce.number().int().min(1).max(1_000_000).default(value),
+  );
+
 const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -44,6 +51,11 @@ const envSchema = z.object({
   GEMINI_MODEL: optionalText.transform((value) => value ?? "gemini-3.5-flash-lite"),
   // A second model for when the first one is slow, rate limited or down. Blank: no fallback.
   GEMINI_FALLBACK_MODEL: z.string().trim().default("gemini-helium").transform((value) => value || undefined),
+  // Chat messages of all users together, so many users cannot use up the Gemini quota either.
+  // Google shows the real limits of a project only in AI Studio; these defaults are careful
+  // guesses for the free tier, where one message is a few model calls.
+  CHAT_MAX_MESSAGES_PER_MINUTE: countWithDefault(5),
+  CHAT_MAX_MESSAGES_PER_DAY: countWithDefault(150),
   // Where Genie finds its tools: our own /mcp endpoint.
   GENIE_MCP_URL: z.preprocess(
     (value) => (typeof value === "string" ? value.trim() || undefined : value),

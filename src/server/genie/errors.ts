@@ -24,6 +24,17 @@ export const GENIE_ERROR_INFO = {
     message: "You are sending messages too quickly.",
     nextStep: "Wait a minute, then try again.",
   },
+  // The two limits for all users together.
+  GENIE_BUSY: {
+    status: 429,
+    message: "Many people are talking to Genie right now.",
+    nextStep: "Your cart is safe. Try again in a minute.",
+  },
+  GENIE_DAILY_LIMIT: {
+    status: 429,
+    message: "Genie has answered as many messages as it can for today.",
+    nextStep: "Your cart and orders are safe. Please come back later.",
+  },
   MODEL_RATE_LIMITED: {
     status: 429,
     message: "Genie has reached its usage limit for now.",

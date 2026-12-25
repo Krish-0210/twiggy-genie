@@ -1,4 +1,5 @@
-// Simple in-memory limiters: one for repeated failed log ins, one for chat messages.
+// Simple in-memory limiters: for repeated failed log ins, and for chat messages (of one user, and
+// of all users together).
 // Trade-off: the counts live in this process's memory and reset on restart. That is fine for
 // one EC2 instance; move to Postgres or Redis when scaling out.
 // /api/eval/token is intentionally not limited.
@@ -109,3 +110,25 @@ export class SlidingWindowLimiter {
 
 // The key is the user id, so several tokens of one user share one limit.
 export const chatLimiter = new SlidingWindowLimiter(MAX_MESSAGES_PER_MINUTE, 60_000);
+
+// The limit for all users together. It protects the Gemini quota from many users, which the
+// limit per user cannot do.
+export class SharedChatLimiter {
+  private minute: SlidingWindowLimiter;
+  private day: SlidingWindowLimiter;
+
+  constructor(perMinute: number, perDay: number, now: () => number = Date.now) {
+    this.minute = new SlidingWindowLimiter(perMinute, 60_000, now);
+    this.day = new SlidingWindowLimiter(perDay, 24 * 60 * 60_000, now);
+  }
+
+  // Counts one message and returns null, or says which limit is reached and how long to wait.
+  // The minute comes first, so a message it refuses does not use up the day.
+  hit(): { limit: "minute" | "day"; retryAfterSeconds: number } | null {
+    const minuteWait = this.minute.hit("all");
+    if (minuteWait > 0) return { limit: "minute", retryAfterSeconds: minuteWait };
+    const dayWait = this.day.hit("all");
+    if (dayWait > 0) return { limit: "day", retryAfterSeconds: dayWait };
+    return null;
+  }
+}

@@ -12,6 +12,7 @@ afterEach(() => {
 
 describe("Gemini settings", () => {
   const names = ["GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_FALLBACK_MODEL"] as const;
+  const limits = ["CHAT_MAX_MESSAGES_PER_MINUTE", "CHAT_MAX_MESSAGES_PER_DAY"] as const;
 
   test("the test run has no Gemini values", () => {
     for (const name of names) expect(process.env[name]).toBe("");
@@ -33,9 +34,21 @@ describe("Gemini settings", () => {
   test(".env.example has the same models and limits as the code", () => {
     const example = parseEnv(readFileSync(".env.example", "utf8"));
     vi.stubEnv("DATABASE_URL", example.DATABASE_URL);
-    for (const name of names) vi.stubEnv(name, undefined);
+    for (const name of [...names, ...limits]) vi.stubEnv(name, undefined);
     const env = getEnv();
-    for (const name of names) expect(String(env[name] ?? "")).toBe(example[name]);
+    for (const name of [...names, ...limits]) expect(String(env[name] ?? "")).toBe(example[name]);
+  });
+
+  test("the limits for all users: blank is the default, anything but a count is refused", () => {
+    vi.stubEnv("DATABASE_URL", "postgres://user:pass@localhost:5432/dummy");
+    for (const name of limits) vi.stubEnv(name, " ");
+    expect(getEnv()).toMatchObject({ CHAT_MAX_MESSAGES_PER_MINUTE: 5, CHAT_MAX_MESSAGES_PER_DAY: 150 });
+    for (const name of limits) vi.stubEnv(name, "20");
+    expect(getEnv()).toMatchObject({ CHAT_MAX_MESSAGES_PER_MINUTE: 20, CHAT_MAX_MESSAGES_PER_DAY: 20 });
+    for (const value of ["0", "-1", "1.5", "many"]) {
+      vi.stubEnv("CHAT_MAX_MESSAGES_PER_DAY", value);
+      expect(() => getEnv(), value).toThrow(/CHAT_MAX_MESSAGES_PER_DAY/);
+    }
   });
 
   test("values are trimmed", () => {

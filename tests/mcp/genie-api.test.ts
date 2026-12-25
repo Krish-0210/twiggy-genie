@@ -11,7 +11,7 @@ import type { ConversationStore } from "@/server/genie/conversation";
 import type { GenieEvent } from "@/server/genie/events";
 import { openMcp } from "@/server/genie/mcp";
 import { createChatHandlers } from "@/server/http/chat";
-import { SlidingWindowLimiter } from "@/server/lib/rate-limit";
+import { SharedChatLimiter, SlidingWindowLimiter } from "@/server/lib/rate-limit";
 import { createChatStore } from "@/server/services/chat";
 import { updateProfile } from "@/server/services/profile";
 import { fakeModel, type FakeStep, providerError } from "../genie/fake-model";
@@ -45,11 +45,14 @@ afterEach(() => {
 // ---------- The API under test ----------
 
 // Handlers with a scripted model. `script` is shared by all messages, in order.
-function createApi(options: { store?: ConversationStore; script?: FakeStep[] } = {}) {
+function createApi(
+  options: { store?: ConversationStore; script?: FakeStep[]; perMinute?: number; perDay?: number } = {},
+) {
   const script = options.script ?? [];
   const model = fakeModel("fake", script);
   const turns: Promise<void>[] = [];
   let time = 0; // the clock of the limiters
+  const shared = new SharedChatLimiter(options.perMinute ?? 1000, options.perDay ?? 1000, () => time);
   let holdTool: { name: string; answered: () => void; released: Promise<void> } | null = null;
 
   const handlers = createChatHandlers({
@@ -73,6 +76,7 @@ function createApi(options: { store?: ConversationStore; script?: FakeStep[] } =
       }),
     store: options.store ?? createChatStore(),
     limiter: new SlidingWindowLimiter(10, 60_000, () => time),
+    getSharedLimiter: () => shared,
     now: () => new Date(),
     keepAlive: (turn) => void turns.push(turn),
   });
@@ -372,6 +376,48 @@ describe("the message limit", () => {
     await api.waitForTurns();
     for (let n = 0; n < 5; n++) await expectError(await send(api, token, "again", id), 409, "DUPLICATE_MESSAGE");
     await expectError(await send(api, token, "hello"), 429, "CHAT_RATE_LIMITED");
+  });
+});
+
+describe("the limits for all users together", () => {
+  async function expectLimit(response: Response, code: string, retryAfter: number) {
+    expect(response.headers.get("retry-after")).toBe(String(retryAfter));
+    expect(response.headers.get("content-type")).toContain("application/json");
+    const error = await expectError(response, 429, code);
+    expect(error).toMatchObject({ next_step: expect.stringContaining("safe") });
+  }
+
+  test("a minute: new users do not get around it, and it opens again", async () => {
+    const users = await Promise.all([newUser(), newUser(), newUser()]);
+    const api = createApi({ perMinute: 2, script: Array.from({ length: 3 }, () => say("Hello.")) });
+    await eventsOf(await send(api, users[0].token, "hi"));
+    api.setTime(20_000);
+    await eventsOf(await send(api, users[1].token, "hi"));
+    await expectLimit(await send(api, users[2].token, "hi"), "GENIE_BUSY", 40);
+    expect(api.model.calls).toHaveLength(2);
+    expect(await load(api, users[2].token)).toEqual({ busy: false, turns: [] }); // nothing was saved
+
+    api.setTime(60_000);
+    await eventsOf(await send(api, users[2].token, "hi"));
+  });
+
+  test("a day: refused until the oldest message is 24 hours old", async () => {
+    const [one, two] = await Promise.all([newUser(), newUser()]);
+    const api = createApi({ perDay: 2, script: Array.from({ length: 3 }, () => say("Hello.")) });
+    await eventsOf(await send(api, one.token, "hi"));
+    await eventsOf(await send(api, two.token, "hi"));
+    api.setTime(60 * 60_000);
+    await expectLimit(await send(api, one.token, "hi"), "GENIE_DAILY_LIMIT", 23 * 60 * 60);
+    api.setTime(24 * 60 * 60_000);
+    await eventsOf(await send(api, one.token, "hi"));
+  });
+
+  test("messages over the limit per user do not use up the share of the others", async () => {
+    const [greedy, other] = await Promise.all([newUser(), newUser()]);
+    const api = createApi({ perMinute: 11, script: Array.from({ length: 11 }, () => say("Hello.")) });
+    for (let n = 0; n < 10; n++) await eventsOf(await send(api, greedy.token, "hi"));
+    for (let n = 0; n < 5; n++) await expectError(await send(api, greedy.token, "hi"), 429, "CHAT_RATE_LIMITED");
+    await eventsOf(await send(api, other.token, "hi"));
   });
 });
 

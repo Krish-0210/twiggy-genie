@@ -18,7 +18,7 @@ import type { McpConnection } from "@/server/genie/mcp";
 import { formatModelCall } from "@/server/genie/model-calls";
 import { getRequestToken, requireUser } from "@/server/http/auth";
 import { handleRoute, readSmallJsonBody } from "@/server/http/route";
-import type { SlidingWindowLimiter } from "@/server/lib/rate-limit";
+import type { SharedChatLimiter, SlidingWindowLimiter } from "@/server/lib/rate-limit";
 import { chatMessageSchema } from "@/server/schemas/chat";
 import { toProfileJson } from "@/server/services/profile";
 
@@ -27,7 +27,8 @@ export type ChatDeps = {
   getModels: () => Pick<GenieDeps, "model" | "fallbackModel">;
   openMcp: (token: string) => Promise<McpConnection>;
   store: ConversationStore;
-  limiter: SlidingWindowLimiter;
+  limiter: SlidingWindowLimiter; // per user
+  getSharedLimiter: () => SharedChatLimiter; // all users together
   now: () => Date;
   // Is given every running turn, so the server can wait for it before it shuts down.
   keepAlive: (turn: Promise<void>) => void;
@@ -49,6 +50,12 @@ export function createChatHandlers(deps: ChatDeps) {
         // Counted before the duplicate and busy checks, so those messages use up the limit too.
         const retryAfterSeconds = deps.limiter.hit(user.id);
         if (retryAfterSeconds > 0) throw genieError("CHAT_RATE_LIMITED", { retryAfterSeconds });
+        // After the limit per user, so one user who sends too fast does not use up everybody's share.
+        const shared = deps.getSharedLimiter().hit();
+        if (shared) {
+          const { limit, retryAfterSeconds } = shared;
+          throw genieError(limit === "day" ? "GENIE_DAILY_LIMIT" : "GENIE_BUSY", { retryAfterSeconds });
+        }
 
         const started = await startMessage(
           {
