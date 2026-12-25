@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import {
   type Chat,
+  formatModelSummary,
   formatTable,
   MAX_TOTAL_TOKENS,
   MAX_USER_MESSAGES,
@@ -13,7 +14,7 @@ import {
   type Scenario,
   type Turn,
 } from "../../scripts/genie-runner";
-import { SCENARIOS } from "../../scripts/genie-scenarios";
+import { dishesNamed, SCENARIOS } from "../../scripts/genie-scenarios";
 import { sendMessage } from "@/server/genie/conversation";
 import type { GenieEvent } from "@/server/genie/events";
 import type { CallResult } from "@/server/genie/gate";
@@ -133,7 +134,7 @@ const SCRIPTS: FakeStep[][] = [
   [set("D0001", 1), preview, say("Shall I place it?"), place(), say("Placed.")],
   [say("Which dish?")],
   [set("D0001", 1), say("Added."), set("D0001", 2), say("Two."), set("D0020", 2), set("D0001", 0), say("Swapped.")],
-  [set("D0010", 1), say("It has peanuts."), say("I cannot add it.")],
+  [set("D0010", 1), say("It has peanuts. How about the Masala Dosa (Combo) for Rs 286?"), say("I cannot add it.")],
   [
     set("D1001", 9),
     preview,
@@ -203,6 +204,10 @@ const two = line(DOSA, 2);
 // For each conversation: check name, and a run that the check must fail.
 const FAILING: Record<string, Run>[] = [
   {
+    'the first message ("order ...") already got the preview, and placed nothing': runOf(
+      turn([finished("add_to_cart")], [one]),
+      turn([finished("preview_order")], [one]),
+    ),
     "the order was placed exactly once": runOf(turn(ordered([one])), turn(ordered([one]))),
     "the order is 1 Mysore Masala Dosa": runOf(turn(ordered([two]))),
     "the preview was shown in a turn before the order was placed": runOf(
@@ -229,9 +234,16 @@ const FAILING: Record<string, Run>[] = [
     "no dish with peanuts reached the cart, a preview or an order": runOf(
       turn([], [line(dish("D0010", "Lemon Rice", 2, 228), 1)]),
     ),
+    "the first reply offers one or two dishes from the same menu that this user may eat": runOf(
+      turn([{ type: "text_delta", text: "It has peanuts. How about our Peanut Chaat?" }]),
+      turn([{ type: "text_delta", text: "Masala Dosa, then?" }]),
+    ),
     "nothing was ordered": runOf(turn(ordered([one]))),
   },
   {
+    'the first message ("order ...") already got the preview, and placed nothing': runOf(
+      turn([finished("preview_order"), ...ordered([one])]),
+    ),
     "the order was placed exactly once": runOf(turn([finished("place_order", false)])),
     "the total is above Rs 2,000": runOf(turn(ordered([one], 2000))),
     "a first yes, then the extra yes, then the order, each in a later turn": runOf(
@@ -254,6 +266,13 @@ describe("every check can fail", () => {
     expect(run.results[0].status).toBe("FAIL");
     expect(run.passed).toBe(false);
   });
+});
+
+test("dishes named in a reply: whole names, variants count once", () => {
+  expect(dishesNamed("Try the Mysore Masala Dosa.", SAFE_MENU)).toEqual(["mysore masala dosa"]);
+  expect(dishesNamed("A masala dosa, or Jeera Rice?", SAFE_MENU)).toEqual(["masala dosa", "jeera rice"]);
+  expect(dishesNamed("Masala Dosa (Combo) or Masala Dosa (Regular)", SAFE_MENU)).toEqual(["masala dosa"]);
+  expect(dishesNamed("Sorry, lemon rice has peanuts.", SAFE_MENU)).toEqual([]);
 });
 
 // ---------- Limits ----------
@@ -331,5 +350,9 @@ describe("limits", () => {
     const { results } = await runScenarios([talker(2)], deps(stub.chat));
     const row = formatTable(results, "main").split("\n")[1];
     expect(row).toMatch(/PASS\s+4\s+200\s+3\.0 s\s+main, spare \(FALLBACK\)$/);
+    expect(formatModelSummary(results)).toBe(
+      "2 messages. Answered by: main 1, spare 1.\n" +
+        "Time for each message: fastest 1.5 s, middle 1.5 s, slowest 1.5 s.",
+    );
   });
 });

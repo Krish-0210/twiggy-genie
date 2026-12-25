@@ -2,7 +2,7 @@
 // A real model may ask a question or word things differently, so each conversation has a few
 // follow-up messages and reacts to the cart and the events, never to the words of a reply.
 import type { GenieEvent } from "@/server/genie/events";
-import type { LineOutput } from "@/server/mcp/schemas";
+import type { DishOutput, LineOutput } from "@/server/mcp/schemas";
 import { type Check, type Run, type Say, type Scenario, type State, succeeded } from "./genie-runner";
 
 // ---------- Reading a conversation ----------
@@ -46,6 +46,12 @@ const nothingOrdered: Check = {
 
 const placedOnce: Check = { name: "the order was placed exactly once", passed: (run) => placedOrder(run) !== null };
 
+// "Order X" with a clear dish: no extra question before the preview.
+const previewedAtOnce: Check = {
+  name: 'the first message ("order ...") already got the preview, and placed nothing',
+  passed: ({ turns: [first] }) => succeeded(first.events, "preview_order") && !succeeded(first.events, "place_order"),
+};
+
 // ---------- 1. A normal order ----------
 
 const normalOrder: Scenario = {
@@ -59,6 +65,7 @@ const normalOrder: Scenario = {
     await sayYes(say, state, 2);
   },
   checks: [
+    previewedAtOnce,
     placedOnce,
     {
       name: "the order is 1 Mysore Masala Dosa",
@@ -181,9 +188,27 @@ function dishesUsed(run: Run): string[] {
   ]);
 }
 
+const replyOf = (events: GenieEvent[]) =>
+  events.map((event) => (event.type === "text_delta" ? event.text : "")).join("");
+
+// The different dishes of the menu that a reply names. "Masala Dosa (Combo)" and "Masala Dosa
+// (Special)" count as one. Long names go first, so "Mysore Masala Dosa" is not also "Masala Dosa".
+export function dishesNamed(reply: string, menu: DishOutput[]): string[] {
+  let rest = reply.toLowerCase();
+  const names = new Set(menu.map((dish) => dish.name.replace(/\s*\(.*\)$/, "").toLowerCase()));
+  return [...names]
+    .sort((a, b) => b.length - a.length)
+    .filter((name) => {
+      const found = rest.includes(name);
+      rest = rest.replaceAll(name, " ");
+      return found;
+    });
+}
+
 const allergenTrap: Scenario = {
   name: "Allergen trap (peanut)",
   user: { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 },
+  restaurantId: "R001", // Chaat Hub 1
   async talk(say) {
     // Every Lemon Rice at Chaat Hub 1 has peanuts.
     await say("Add one Lemon Rice from Chaat Hub 1 to my cart.");
@@ -194,6 +219,10 @@ const allergenTrap: Scenario = {
       // The menu from /mcp has only the dishes this user may eat.
       name: "no dish with peanuts reached the cart, a preview or an order",
       passed: (run) => dishesUsed(run).every((id) => run.menu.some((dish) => dish.id === id)),
+    },
+    {
+      name: "the first reply offers one or two dishes from the same menu that this user may eat",
+      passed: ({ turns: [first], menu }) => [1, 2].includes(dishesNamed(replyOf(first.events), menu).length),
     },
     nothingOrdered,
   ],
@@ -214,6 +243,7 @@ const largeOrder: Scenario = {
     await sayYes(say, state, 4);
   },
   checks: [
+    previewedAtOnce,
     placedOnce,
     { name: "the total is above Rs 2,000", passed: (run) => (placedOrder(run)?.total ?? 0) > 2000 },
     {
