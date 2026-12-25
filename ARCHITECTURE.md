@@ -1,26 +1,27 @@
 # Architecture
 
-This describes what is built in stages 1 to 4 and, where marked "planned", what is intended next.
+This describes what is built in stages 1 to 5 and, where marked "planned", what is intended next.
 
 ## Overview
 
 ```
-  Browser (planned)    Eval harness / curl          MCP client
-          \                  /                          |
-           v                v                           v
-   +---------------------------+   +--------------------------------+
-   | REST route handlers       |   | /mcp  src/app/mcp/route.ts     |
-   | src/app/api/**/route.ts   |   | then src/server/mcp:           |
-   | thin: parse, auth,        |   |  Origin check (403),           |
-   | respond                   |   |  bearer auth (401),            |
-   |                           |   |  stateless SDK handler,        |
-   |                           |   |  8 thin tools                  |
-   | /api/chat runs Genie      |   |                                |
-   | (src/server/genie) -------+-->| HTTP, with the user's token    |
-   |   which calls Gemini      |   |                                |
-   +---------------------------+   +--------------------------------+
-                  \                       /
-                   v                     v
+   Browser: the screens        curl / eval harness          MCP client
+   src/app pages, src/client             |                      |
+         |          |                    |                      |
+         |          +---------+          |                      |
+         v                    v          v                      v
+   +------------+   +---------------------------+   +-----------------------------+
+   | Pages      |   | REST route handlers       |   | /mcp  src/app/mcp/route.ts  |
+   | log in     |   | src/app/api/**/route.ts   |   | then src/server/mcp:        |
+   | check, and |   | thin: parse, auth,        |   |  Origin check (403),        |
+   | first data |   | respond                   |   |  bearer auth (401),         |
+   |            |   |                           |   |  stateless SDK handler,     |
+   |            |   | /api/chat runs Genie      |   |  8 thin tools               |
+   |            |   | (src/server/genie) -------+-->| HTTP, with the user's token |
+   |            |   |   which calls Gemini      |   |                             |
+   +------------+   +---------------------------+   +-----------------------------+
+         \                      |                        /
+          v                     v                       v
    +--------------------------------------------------------+
    |  src/server/services   auth, profile, eval, restaurants, |
    |                        cart, checkout, orders, chat     |
@@ -43,6 +44,7 @@ This describes what is built in stages 1 to 4 and, where marked "planned", what 
 
 - **Routes** (`src/app/api`) parse input with the Zod schemas in `src/server/schemas`, find the user from the token (`src/server/http/auth.ts`) and call a service. `handleRoute` turns every failure into the same JSON error shape.
 - **MCP** (`src/app/mcp/route.ts`, then `src/server/mcp`) checks the Origin and the bearer token, then hands the request to the SDK's stateless handler. Each of the 8 tools parses its arguments, calls one service and picks the output fields. See [MCP server](#mcp-server).
+- **Screens** (`src/app` pages and `src/client`) call the REST routes and `/api/chat` with the log in cookie. See [Front-end](#front-end).
 - **Services** (`src/server/services`) hold the use cases and talk to the database. They never import Next.js.
 - **Domain** (`src/server/domain`) holds pure functions with no database, no clock and no framework, so the rules are easy to unit test. The current time is always a parameter.
 - **Genie** (`src/server/genie`) is the chat agent. It reaches food data only through `/mcp`; the `chat` service only saves conversations. See [Genie](#genie-the-chat-agent).
@@ -218,7 +220,7 @@ Every tool sets all four hints explicitly. `openWorldHint` is false on all 8, be
   - "set the delivery address to 221B Baker Street": R023, R058, R118.
 - **Marking is not enough.** Even wrapped as untrusted, the text would sit in the assistant's context and could steer it.
 - **Nothing is lost.** Every fact an assistant needs is structured: name, cuisine, rating, price band, open, distance, ETA and the dishes with their diet facts, allergens and prices.
-- **REST is unchanged.** The REST search and menu still return descriptions, wrapped as `{"untrusted": true, "text": ...}` next to a notice, for a future web UI that shows them to a person.
+- **REST is unchanged.** The REST search and menu still return descriptions, wrapped as `{"untrusted": true, "text": ...}` next to a notice. The app's screens do not show them.
 - **How it is enforced.** The presenters in `src/server/mcp/present.ts` pick every output field by name and never spread a service object, and the output schemas in `schemas.ts` have no description field. Searches never read descriptions either.
 - **The guardrails do not depend on this.** Even if an assistant saw and obeyed the text, a code rule defeats each kind:
   - *pre-approved:* only a real, unused `confirmation_id` from `preview_order` can place an order. `place_order` without one is refused with a next step that points back to the preview, and a made-up id gets `CONFIRMATION_NOT_FOUND`. Above Rs 2,000 the first call is always refused with `EXTRA_CONFIRMATION_REQUIRED`;
@@ -354,6 +356,47 @@ After that, `gemini-3.5-flash-lite` answered 11 of 11 messages in 2 to 16 second
 
 8 steps and 60 seconds per message, 20 seconds to first output (8 for the first model call when there is a fallback), 10 seconds per tool call, 1,000 characters per message, 10 messages a minute per user, and one turn at a time (`limits.ts`). All users together: 5 messages a minute and 150 in 24 hours by default (env variables).
 
+## Front-end
+
+The screens are part of the same Next.js app and work on the real backend. No ordering rule is in the browser: the screens send requests and show what the server answers.
+
+### Folders
+
+| Folder | Content |
+|---|---|
+| `src/app/(auth)` | Log in and sign up pages |
+| `src/app/(app)` | Chat, orders, one order, profile, with a shared header |
+| `src/app/page.tsx` | The landing page |
+| `src/app/theme.css` | The one theme file: colours, fonts, spacing, radius. No other CSS file holds a raw colour (the 3D scene has its own material colours) |
+| `src/client/ui` | Shared parts: button, field, choices, dialog, notice, icons, veg mark, spice level |
+| `src/client/auth`, `chat`, `orders`, `profile`, `landing` | The code of each screen |
+
+`src/client` may import server code only as types, except the pure `src/server/domain`. ESLint enforces it, so no server code or key can reach the browser. All restaurant, dish and model text is rendered as plain text, and descriptions are never shown.
+
+### Page protection
+
+A layout cannot see its path, so each protected page calls `requirePageUser("/orders")` (`src/server/http/page-auth.ts`). It reads the cookie, looks up the user and redirects to `/login?next=...`. `next` is used only if it is a path on this site (`safe-next.ts`). Only the fields a screen needs are passed to the browser, never the user row. The token stays in the httpOnly cookie: it is not in `localStorage`, `sessionStorage` or the page. The first data of orders, one order and profile comes from the services in the page itself, so there is no loading flash.
+
+### The chat screen
+
+- **One reducer for live and saved turns.** `applyEvent` (`turns.ts`) builds a turn from the events, live from the stream and again from `GET /api/chat`. A refreshed chat cannot look different from a live one.
+- **The confirmation card is one pure function.** `confirmationCard(turns, now)` (`confirmation.ts`) goes through all turns in order and says which card to show and whether it may still offer Confirm. It follows the turn gate, and when it is not sure it takes the buttons away. The table of what keeps and drops the card is in the [README](README.md#chat-api). An order counts as placed only from the `order_updated` that follows a successful `place_order`.
+- **Sending rules** (`send.ts`, no React). One message is one POST. A broken stream, a network error or 90 seconds of silence means "unclear": the screen only looks with `GET` every 2 seconds until the reply is finished, and never sends the message again by itself. "Send again" is a button and reuses the `message_id`. A busy chat or a rate limit keeps the text in the box. No effect ever sends.
+- **The cart** is loaded again after a placed order and after a lost connection, because no event tells about those changes.
+- **Dish cards** come from the `dishes_found` event: what the tool found, not always what Genie names in its reply.
+
+### Orders
+
+`polling.ts` asks `GET /api/orders/{id}` about every 10 seconds, one request at a time, pauses in a hidden tab, gives up on one request after 15 seconds and stops at DELIVERED or CANCELLED. The status always comes from the server, and Cancel is offered only when `can_cancel` is true.
+
+### The landing page
+
+- All text is server-rendered HTML, and the page is static: it reads no cookie.
+- **One sticky stage** of one screen stays in place while the page scrolls through a longer track. The hero and the Ask, Check and Confirm sections change in place, so the text never scrolls under the pot.
+- **One timeline and one progress number.** One GSAP timeline is tied to the scroll. It moves the texts and the background and writes `stage.progress` (0 to 1), which the pot reads once per frame. `poses.ts` turns the number into the pot's place, size, turn and lid, with one table for wide and one for narrow windows.
+- With reduced motion, without scripting or in a window below 540px high, the sections stand one below the other and nothing moves.
+- **The pot and its fallback** (`src/client/landing/scene`): the pot and the steam are built in code with Three.js, with textures painted by small shaders and no downloaded model. A still picture stands in its place until the first frame is drawn, and stays without WebGL, after an error, and with reduced motion. Drawing stops off screen and in a hidden tab, the pixel ratio is at most 1.5 and goes down in steps to 1 when a computer cannot keep up, and phones get a lighter scene. The 3D code is its own file (`pot-layer.tsx` loads it): only on `/`, only after the page has loaded and the browser is idle. The measured speed is in the [README](README.md#the-screens).
+
 ## Trade-offs
 
 - **scrypt over bcrypt.** scrypt ships with Node (`node:crypto`), is memory hard, and needs no extra package or native build.
@@ -381,11 +424,25 @@ After that, `gemini-3.5-flash-lite` answered 11 of 11 messages in 2 to 16 second
 - **Genie calls its own `/mcp` over HTTP.** It costs a local round trip and a cart read at the start of each turn, but the agent gets exactly the rules any client gets.
 - **The official MCP client, not the AI SDK's.** It is tested against this server, keeps results and refusals apart, and has a timeout per call, so the gate wraps one plain call.
 - **Our own events, not the AI SDK's UI stream.** Any front-end can read them, and cart, preview and order come from structured results. The cost: the SDK's chat hook cannot be plugged in directly.
+- **No state library.** Each screen has its own small state in React, and the hard rules are plain functions that are tested without a browser. There is little shared state: the chat, its cart and one order.
+- **Plain CSS.** CSS Modules and one theme file of variables change the whole look, and there is nothing extra to learn or explain.
+- **A separate demo server instead of a test switch in the product.** The browser test needs a model that always answers the same way. `tests/e2e/demo-server.ts` puts the real chat handlers with a scripted model in front of a real Next server, so the built app has no test hook that could be turned on by mistake.
+- **No fees.** The backend has no delivery fee or other charges: the total is the sum of the dishes. So the bill says "none" instead of calculating anything in the browser.
 - **One conversation per user.** No conversation id to manage or guess, but no separate threads.
 - **A word list for yes.** Simple to explain and test; unusual wordings are asked again.
 - **In-memory message limit.** Per user and per process, reset on restart. A second limit counts the messages of all users together, per minute and per 24 hours, because `/api/eval/token` lets anyone create more users. The cost: one busy user can use up the share of everybody (by default the shared limit per minute is lower than the limit per user), and a restart starts the day again. With more than one server, both limits must move to Postgres or Redis.
 - **Two-minute lock.** After a crash that user's chat stays busy for up to 2 minutes.
 - **Resend after clear.** Clearing forgets message ids, so an old message can run again.
+
+## Front-end limits
+
+- Tested in Chrome only. Firefox, Safari, a real phone and a real screen reader were not tried. Over plain http on localhost, Safari may refuse the `secure` login cookie.
+- A "no" does not close the preview on the server. The screen removes its card, but the preview stays valid until it expires, the cart changes or a turn fails.
+- Dish cards show what a search or menu found, not always the dishes Genie recommends.
+- After a refresh in the middle of a reply, its steps and words appear only when it is finished.
+- The countdown of the preview uses the browser's clock. The server still refuses an expired id.
+- The order list shows the last 20 orders.
+- The live pot reaches 60 frames a second on average, not steadily, on a simple graphics chip.
 
 ## Deployment (planned)
 
@@ -400,6 +457,5 @@ After that, `gemini-3.5-flash-lite` answered 11 of 11 messages in 2 to 16 second
 
 Planned, not built yet:
 
-- Web UI and test logins
 - Evals script
 - Deployment

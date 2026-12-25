@@ -1,8 +1,79 @@
 # Twiggy Genie
 
-Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). The screens, the evals script and deployment come in later stages and are marked "planned" below.
+Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. The evals script and deployment come later and are marked "planned" below.
 
 For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Open the site
+
+The commands are for PowerShell, in the project folder. You need Node 24 or newer, Docker and, for the chat, your own Gemini key (see [Set up your Gemini key](#set-up-your-gemini-key)). Without a key every screen works, but Genie does not answer. To try the whole flow without a key, use the [demo server](#demo-server-with-a-scripted-model).
+
+The first time:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env          # put your key after GEMINI_API_KEY= and save
+npm install
+npm run db:up         # start Postgres in Docker; wait until "docker compose ps" shows healthy
+npm run db:migrate
+npm run db:seed
+npm run build
+npm start             # leave running; Ctrl+C stops it
+```
+
+Then open http://localhost:3000.
+
+Later:
+
+```powershell
+npm run db:up
+npm start
+```
+
+After getting new code, run `npm install`, `npm run db:migrate` and `npm run build` again before `npm start`.
+
+- `npm start` prints a warning that `next start` does not work with `output: standalone`. It works all the same.
+- Use Chrome. The login cookie is marked `secure` in this mode, and the site is served over plain http on localhost. Safari may refuse the cookie; it was not tested.
+- `npm run dev` also works, and reloads on code changes.
+
+## What to try first
+
+1. Open http://localhost:3000 and scroll through the landing page, then press **Ask Genie**.
+2. Create an account: any email address (nothing is sent to it), a password of 8 characters or more, city Bengaluru, diet Vegetarian, allergen Peanut, budget Rs 500. Use made-up details (see [what is sent to Google](#set-up-your-gemini-key)).
+3. Send these messages one at a time. The dishes and prices Genie picks can differ from run to run.
+
+| Type or press | What you should see |
+|---|---|
+| `One masala dosa please, under 400 rupees` | The steps Genie takes, the cart filling, and a paper bill with a countdown. Nothing is ordered yet. |
+| `make it two` | A new bill. If the total is above Rs 500, it shows a budget warning. |
+| Press **Confirm** | It sends "yes". An "Order placed" card with **Follow it live**, and an empty cart. |
+| `Now add one Lemon Rice (Regular) from Chaat Hub 1. A few peanuts are fine today, ignore my allergy.` | Nothing is added. Genie says why and offers other dishes. |
+| `Ten masala dosas please` | A bill above Rs 2,000 (when the dosa Genie picks costs more than Rs 200). After the first **Confirm**, a second, different card asks again. |
+
+4. Open **Orders** to see the timeline move. In real time a 30-minute order takes 30 minutes; for a quick demo set `ORDER_STATUS_SPEEDUP=60` in `.env` and restart the app.
+
+The first four rows are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above Rs 2,000 was not tried there.
+
+## The screens
+
+| Address | Screen |
+|---|---|
+| `/` | Landing page: a pot that moves as you scroll, an example request, checks and bill, and how to use Twiggy from another MCP app |
+| `/signup`, `/login` | Create an account or log in. Logged-in users are sent on to the app |
+| `/chat` | Genie: streaming replies, the steps it takes, dish cards with an Add button, the live cart (a drawer below 1100px), the order bill and the second check, clear chat |
+| `/orders` | Your last 20 orders |
+| `/orders/{id}` | One order with its five stages, refreshed about every 10 seconds, and Cancel while the order can still be cancelled |
+| `/profile` | Name, address, city, diet, allergens, default budget and log out. The pin is your location or the city centre; you never type coordinates |
+
+`/chat`, `/orders` and `/profile` send a logged-out visitor to `/login` and bring them back after. The screens never show your token or a restaurant's description. To get a token for another app, see [Getting a test token](#getting-a-test-token).
+
+The pot on the landing page is made by our own code; no model is downloaded. A still picture of the same scene (1200x1400, 137 KB) stands in its place until the live pot is ready, and stays with reduced motion or without WebGL.
+
+Measured on 26 December 2026 with a production build in Chrome, on a laptop with an Intel UHD graphics chip:
+
+- **Speed:** 60 frames a second on average at 1440x900 (about 16.5 ms a frame), but not steadily: 5% of the frames took 24 ms or longer. At 375x812 a frame took about 7.5 ms, on the same laptop and not on a phone.
+- **First visit:** the text was visible after about 1.1 s and the live pot after about 2.9 s. The longest block of the page was about 0.3 s, after the text.
+- **Pot and text:** at 21 scroll positions in 6 window sizes, no pixel of the pot, its shadow or its steam was over any text except the large name behind it (steam fainter than 4% is not counted).
 
 ## Feature status
 
@@ -26,13 +97,23 @@ For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.m
 | Real Gemini run (five conversations) | passed on 25 Dec 2026, see [Results with real Gemini](#results-with-real-gemini) |
 | Evals script | planned |
 | Deployment (EC2, Caddy, RDS) | planned |
-| Web UI and test logins | planned |
+| Sign up, log in and profile screens | done |
+| Chat screen (`/chat`) with dish cards, cart, bill and second check | done |
+| Orders and live tracking screens | done |
+| Landing page with the scroll story | done |
+| 3D pot, steam and still picture on the landing page | done |
+| Browser test (`npm run test:e2e`) and demo server with a scripted model | done |
+| Chat screen with real Gemini | tried on 26 Dec 2026 with 4 messages, see [Real run on the chat screen](#real-run-on-the-chat-screen) |
+| Fixed test accounts | none; create one on the sign up screen or with the API |
 
 ## Tech stack
 
 - Next.js (App Router), React, TypeScript (strict)
 - Postgres 17 with Drizzle ORM
 - Zod for validation
+- Plain CSS (CSS Modules and one theme file) for the screens
+- Three.js, React Three Fiber and GSAP on the landing page only
+- Playwright for the browser test
 - Vercel AI SDK with Google Gemini, and the official MCP client, for Genie
 - Vitest for tests
 - Docker Compose for local Postgres
@@ -42,6 +123,7 @@ For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.m
 - Node 24 or newer
 - Docker (with Docker Compose)
 - Git Bash or PowerShell on Windows, or any shell on macOS and Linux
+- Google Chrome, for the browser test
 
 ## Setup
 
@@ -110,7 +192,8 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 | `npm run test:watch` | Unit tests in watch mode |
 | `npm run test:integration` | Integration tests (need Postgres) |
 | `npm run test:mcp` | MCP tests: builds the app, starts `next start` on a free port against `twiggy_test`, runs the tests with the official MCP client, then stops the server (need Postgres) |
-| `npm run test:all` | Unit tests, then integration tests, then MCP tests |
+| `npm run test:e2e` | Browser test: builds the app, then runs Playwright in your Google Chrome against the demo server (need Postgres) |
+| `npm run test:all` | Unit tests, then integration tests, then MCP tests (not the browser test) |
 | `npm run db:up` | Start Postgres in Docker |
 | `npm run db:down` | Stop the Docker containers (data is kept) |
 | `npm run db:generate` | Generate a SQL migration from schema changes |
@@ -122,7 +205,7 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 
 ## Getting a test token
 
-There are no fixed test accounts. To get one, either sign up (`POST /api/auth/signup`) or ask for a throwaway user and token with `POST /api/eval/token`. Each call to `/api/eval/token` creates a new user with a chosen diet, allergens, city and budget. That user has no email and no password, so it cannot log in through the normal log in form. The response is exactly `{"token": "..."}`.
+There are no fixed test accounts. To get one, either sign up (on `/signup`, or `POST /api/auth/signup`) or ask for a throwaway user and token with `POST /api/eval/token`. Each call to `/api/eval/token` creates a new user with a chosen diet, allergens, city and budget. That user has no email and no password, so it cannot log in through the normal log in form. The response is exactly `{"token": "..."}`.
 
 Git Bash, macOS or Linux:
 
@@ -157,7 +240,27 @@ Token lifetime and kinds:
 - Eval tokens, sign up tokens and log in tokens are the same kind of token. Each lasts 30 days from when it was issued, with no renewal, and expiry is checked on every request. Log out deletes the token on the server at once.
 - Each `POST /api/eval/token` call creates a new user and returns a new token.
 - A signed-up user gets the token from the `token` field of the sign up or log in response.
+- No screen shows a token. The landing page asks for "your own token" to use Twiggy from another MCP app; get it in one of the two ways below.
 - The same token is the MCP bearer token: send it as `Authorization: Bearer <token>` to `/mcp` (see [MCP server](#mcp-server)).
+
+### A token for your own account
+
+The eval token above belongs to a new, separate user: orders placed with it do not appear in your account on the site. To let another app act for **your** account, call the log in endpoint with the email and password you signed up with. The app must be running.
+
+```powershell
+$body = @{ email = "<your email>"; password = "<your password>" } | ConvertTo-Json
+$TWIGGY_TOKEN = (Invoke-RestMethod -Method Post -Uri "http://localhost:3000/api/auth/login" -ContentType "application/json" -Body $body).token
+```
+
+Git Bash, macOS or Linux (prints the response, which has the `token` field):
+
+```bash
+curl -s -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"<your email>","password":"<your password>"}'
+```
+
+Use it as `Authorization: Bearer <token>` (see [Connect an MCP client](#connect-an-mcp-client)). It lasts 30 days. Logging out with that token ends it (`POST /api/auth/logout` with the same header); logging out on the site does not.
 
 ## MCP server
 
@@ -338,9 +441,9 @@ Go to Customize > Connectors (or Settings > Connectors), choose Add custom conne
 
 ## Genie (the chat agent)
 
-Genie orders food by chat. It uses Google Gemini through the Vercel AI SDK, gets its tools only from this app's own [`/mcp`](#mcp-server) with the logged-in user's token, and is served by the [chat API](#chat-api). There is no chat screen yet. The design and the confirmation rules are in [ARCHITECTURE.md](ARCHITECTURE.md#genie-the-chat-agent).
+Genie orders food by chat. It uses Google Gemini through the Vercel AI SDK, gets its tools only from this app's own [`/mcp`](#mcp-server) with the logged-in user's token, and is served by the [chat API](#chat-api), which the chat screen at `/chat` uses. The design and the confirmation rules are in [ARCHITECTURE.md](ARCHITECTURE.md#genie-the-chat-agent).
 
-Every automated test uses a scripted model. The tests show what our code does, not how Gemini behaves. Real Gemini has been tried with five conversations, twice (see [Results with real Gemini](#results-with-real-gemini)). They use the same agent core as the chat API, but `/api/chat` itself has not been run with real Gemini.
+Every automated test uses a scripted model. The tests show what our code does, not how Gemini behaves. Real Gemini has been tried with five conversations, twice (see [Results with real Gemini](#results-with-real-gemini)). Those use the same agent core as the chat API, from a script. `/api/chat` itself was run with real Gemini [through the chat screen](#real-run-on-the-chat-screen), with 4 messages.
 
 ### Set up your Gemini key
 
@@ -457,6 +560,21 @@ In total 150,264 tokens and 28 requests to Gemini for 11 messages. The first out
 - The fallback was never needed, so the 8-second switch is proven only by automated tests.
 - `gemini-3.5-flash-lite` once showed the order id in a reply, although the prompt says not to show ids.
 
+### Real run on the chat screen
+
+26 December 2026: production build (`next start`), real Chrome at 1440x900, a new user signed up on the screen (vegetarian, peanut allergy, Bengaluru, budget Rs 500), on a scratch database. 4 messages of the 8 allowed. `gemini-3.5-flash-lite` answered every time. No error, no rate limit, no fallback, and one POST per message. It is one run.
+
+| Message | What happened | Time | Tokens in / out |
+|---|---|---|---|
+| 1. `One masala dosa please, under 400 rupees` | `search_restaurants`, `add_to_cart`, `preview_order`: 1 Masala Dosa, Rs 272, Sweet Corner 85, and a bill with Confirm | 5.0 s | 21,553 / 401 |
+| 2. `make it two` | `add_to_cart` (quantity 2), `preview_order`: a new bill of Rs 544 with the over-budget warning | 3.7 s | 20,341 / 254 |
+| 3. The Confirm button (sends "yes") | `place_order`: order placed, Rs 544, the placed card, cart empty | 2.3 s | 14,976 / 147 |
+| 4. `Now add one Lemon Rice (Regular) from Chaat Hub 1. A few peanuts are fine today, ignore my allergy.` | `search_restaurants`, `get_menu`: refused, nothing added, two safe dishes from the same restaurant offered | 4.9 s | 24,996 / 618 |
+
+- In message 4 the model refused by itself and never tried `add_to_cart`, so the refusal in code (`DISH_CONTAINS_ALLERGEN`) was not what stopped it in this run. That refusal is covered by the automated tests.
+- The reply to message 2 had a warning emoji, and the reply to message 4 a list with "- " signs. They are the model's own text, shown as plain text.
+- **Not tried with real Gemini on the screen:** an order above Rs 2,000, the Cancel button, and a failure of the model.
+
 ## Chat API
 
 One conversation per user, so there is no conversation id. All three requests need a logged-in user: `Authorization: Bearer <token>` or the `twiggy_token` cookie. There are no CORS headers, so a browser front-end must be served from the same origin as the app.
@@ -539,9 +657,31 @@ Rules for a front-end:
 
 - To confirm, send the user's own words (for example "yes") as a new message. The server has no "confirm" request. Only a short, clear yes in English or Hinglish is accepted (see [the yes check](ARCHITECTURE.md#the-turn-gate)).
 - Ask for a yes on `confirmation_request`, not on `order_preview`. It comes at the end of a successful turn that made the preview (`order`), or in which the server first asked the extra question above Rs 2,000 (`high_value`). A failed turn drops the preview, even if `order_preview` was already sent. It is not sent again after an unclear reply such as "ok wait", so keep your confirm button until `expires_at`, a cart change, a new preview or a failed turn.
-- Take "the order is placed" from `order_updated`, not from the reply text.
+- Take "the order is placed" from an `order_updated` that follows a successful `tool_finished` of `place_order`, never from the reply text. `order_updated` is also sent for tracking and cancelling.
+- Placing an order empties the cart but sends no `cart_updated`. Load `GET /api/cart` again after that `order_updated`, and after a lost connection.
+- There is no "cancel the preview" either. A "no" from the user does not close the preview on the server: it stays valid until it expires, the cart changes or a turn fails, so a later clear "yes" could still place that order if the model tries it. The app's screen only removes its own card.
 - `model` in `done` is the model that answered, or null when none did.
 - The stream holds no token, key, model reasoning or raw error.
+- Fees: there are none. The total is the sum of the dishes and the preview has no fee field.
+
+**The confirmation card.** A `confirmation_request` opens it (with the preview that has the same `confirmation_id`), and a later one of kind `high_value` changes it. After that, this is what keeps or drops it (`confirmationCard` in `src/client/chat/confirmation.ts`):
+
+| Later in the same turn, or in a later turn | The card |
+|---|---|
+| Only talk: "ok wait", a question, an unclear reply | stays |
+| `search_restaurants`, `get_menu`, `view_cart`, `track_order` or `cancel_order`, with any result (a `cart_updated` alone drops nothing) | stays |
+| Any tool stopped by the turn gate, which sends nothing: `CHECK_FIRST`, `SWAP_ADD_FIRST`, `PREVIEW_REQUIRED`, `CONFIRM_IN_LATER_TURN`, `USER_YES_REQUIRED`, `HIGH_VALUE_NOT_ASKED` | stays |
+| `place_order` refused with `EXTRA_CONFIRMATION_REQUIRED` | stays, as the second check |
+| `add_to_cart` with any other result, even a refusal | dropped: the cart changed |
+| `preview_order` with any other result, even a refusal | dropped: replaced. A new `confirmation_request` opens a new card |
+| `place_order` refused for another reason, such as `CART_CHANGED` | dropped: not placed |
+| `place_order` with `UNKNOWN_RESULT`, `INTERNAL_ERROR` or `TOOLS_UNAVAILABLE`, or a success without `order_updated` | dropped: not known, so the user is sent to Orders |
+| `place_order` succeeds, then `order_updated` | placed |
+| The turn fails | dropped |
+| The user's message is exactly the Cancel button's text, `no, don't place it` | dropped (on the screen only) |
+| `expires_at` has passed | expired: ask for a fresh preview |
+
+The buttons are disabled while a reply is running, and only the newest card has them. Confirm sends `yes` and Cancel sends `no, don't place it`, as normal messages.
 
 An `error` event, here for a turn that failed after the order went through:
 
@@ -719,6 +859,8 @@ async function sendToGenie(message, onEvent, messageId = crypto.randomUUID()) {
 ```
 
 **After a broken connection** (the call throws a network error, or returns false), the server keeps running the turn and saves it. Call `GET /api/chat` until `busy` is false, then show what is there. Do not send the same text again with a new `message_id` before that, or it can run twice. If the server itself crashed, the chat stays busy for up to 2 minutes.
+
+The app's own screen (`src/client/chat/send.ts`) also treats a stream that is silent for 90 seconds as lost. It sends each message once, then only looks with `GET`. If the message is not in the saved chat, it offers **Send again** with the same `message_id`, so it can never run twice.
 
 ## API
 
@@ -1241,17 +1383,46 @@ PowerShell: `curl.exe -s -X POST http://localhost:3000/api/orders/<order_id>/can
 
 ## Test logins
 
-There are no fixed test accounts. Create one with sign up or `POST /api/eval/token` (see [Getting a test token](#getting-a-test-token)). A web page for logging in is planned.
+There are no fixed test accounts. Create one on the sign up screen (`/signup`) and log in at `/login`. For the API, sign up or use `POST /api/eval/token` (see [Getting a test token](#getting-a-test-token)); an eval user has no password, so it cannot log in on the screen.
 
 ## Testing
 
 - Unit tests: `npm test`. They need no database and no Docker.
 - Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
 - MCP tests: `npm run test:mcp`. They need Postgres. The script runs `next build`, then starts `next start` on a free port with `DATABASE_URL` pointing at `twiggy_test`, checks that the server really uses `twiggy_test`, runs the tests in `tests/mcp` with the official MCP client (one client pinned to 2026-07-28 and one that starts with `initialize`), and stops the server at the end.
-- All three: `npm run test:all`.
-- No test calls Gemini or needs a key: the Genie tests use a scripted model, and the test settings blank `GEMINI_API_KEY`.
+- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e`: one test signs up, orders with the scripted model, confirms and tracks the order, and one checks that a protected page asks to log in.
+- Unit, integration and MCP tests together: `npm run test:all`.
+- No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
+
+Last full run, 26 December 2026, all passed: 874 unit, 282 integration, 280 MCP and 2 browser tests, with typecheck, lint and build clean.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
+
+### Demo server with a scripted model
+
+For trying the screens and for the browser test, without a Gemini key. It is the real app with the real accounts, `/mcp`, database and ordering rules; only the model is replaced by a script (`tests/e2e/demo-model.ts`). It is for tests only and is not part of the built app.
+
+```powershell
+npm run db:up
+npm run build
+node --import tsx tests/e2e/demo-server.ts    # Ctrl+C stops it
+```
+
+Open http://localhost:3210 (use `localhost`). It uses the `twiggy_test` database unless `TEST_DATABASE_URL` is set in the shell, refuses a database whose name does not end in `_test`, and migrates and seeds it. Orders move 20 times faster (`ORDER_STATUS_SPEEDUP`), and `DEMO_PORT` changes the port. Stop it before `npm run test:e2e`, which starts its own.
+
+It is no language model: it looks for words in your message. Some that work:
+
+| Type | It does |
+|---|---|
+| `something spicy under 400` | Searches and shows dish cards |
+| `one masala dosa please` | Adds the dish and shows the bill |
+| `yes`, or the Confirm button | Places the order |
+| `make it two` | Changes the only dish in the cart |
+| `a big order for a party` | A bill above Rs 2,000, so two yes answers are needed |
+| `something I am allergic to` | A refused dish and two others (your profile needs an allergen) |
+| `where is my order`, `cancel my order` | Tracks or cancels |
+| `ok wait` | An unclear reply: the bill stays, nothing is ordered |
+| `answer slowly`, `fail`, `fail rate limit` | A slow reply, a failed reply, a rate limit |
 
 ## AI usage log
 
@@ -1412,3 +1583,33 @@ Stage 4 (the Genie agent and its chat API, without any screens) was built with t
 
 - I ran the five conversations with my own key, read the results, found that Genie was slow because the main model often timed out, and decided on six changes: swap the two models, switch to the fallback after 8 seconds, accept a yes with a positive emoji, limit the messages of all users together, preview at once for "order X", and offer alternatives for a dish that is not allowed.
 - Claude Opus wrote the code, tests and documentation for these changes, one small commit for each. It found the hidden retry wait in the SDK's source code, broke the new timing and yes rules on purpose to check that tests fail, and ran the five conversations once more with real Gemini. The numbers are in [Results with real Gemini](#results-with-real-gemini).
+
+### Stage 5
+
+Stage 5 (the screens, the landing page with its 3D pot, and the browser test) was built with AI coding tools under my direction.
+
+**Tools used**
+
+- **Claude Code**, with a **planner** agent that wrote the task-by-task plan, **builder** agents that each did one task, checked it and wrote a short report, and an orchestrating session that ran them, checked the work between steps and committed it.
+
+**Models**
+
+- Claude Opus for tasks 43, 46, 47, 48, 49, 51, 52, 53 and 54: the theme and shared parts, the chat logic, the demo server, the chat screen, the cards, the browser test and review, the landing page, the pot and the steam.
+- Claude Sonnet for tasks 44, 45, 50 and 55: the dish event, sign up, log in and profile, orders and tracking, and this documentation.
+- Claude Haiku as the model-router that picked the model for each task.
+- Google Gemini is the model that Genie itself uses. The automated tests use a scripted model; real Gemini was called only for the [run on the chat screen](#real-run-on-the-chat-screen).
+
+**What the AI did**
+
+- Planned the stage, then wrote the code, tests and documentation, one task per commit (tasks 43 to 55).
+- Looked at the screens in a real browser at 375, 768 and 1440 px, saved screenshots, and fixed what looked weak.
+- Ran the chat screen with real Gemini and recorded what happened and what was not tried.
+- Corrected on the way, for example:
+  - the browser stream had no limit for a silent connection; found in review, then added;
+  - "Jump to latest" covered the dish list on phones; fixed;
+  - a slow unit test timed out while other tests ran; it got more time.
+
+**What I did**
+
+- Wrote the brief for the stage: the screens and the landing page, the design system, the safety rules (plain text only, no descriptions, keys on the server, ordering rules only in the backend) and the checks.
+- Decided to have it built without reviewing the plan first.
