@@ -1,5 +1,5 @@
-// Starts and stops a real production server (next start) as a child process, so the MCP tests
-// talk to the running /mcp endpoint over real HTTP.
+// Starts and stops a real Next server as a child process: next start for the MCP tests, which
+// talk to the running /mcp endpoint over real HTTP, and next start or next dev for the demo server.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
@@ -11,6 +11,15 @@ export type ServerHandle = {
   baseUrl: string;
   // The last lines the server printed, shown when it fails to start.
   output: string[];
+  guard: ChildProcess;
+};
+
+export type ServerOptions = {
+  port: number;
+  databaseUrl: string;
+  command?: "start" | "dev";
+  // Extra variables. The database and the blank Gemini values cannot be changed with this.
+  env?: Record<string, string>;
 };
 
 const MAX_OUTPUT_LINES = 200;
@@ -49,9 +58,22 @@ async function isHealthy(baseUrl: string): Promise<boolean> {
   }
 }
 
-export async function startServer(options: { port: number; databaseUrl: string }): Promise<ServerHandle> {
+// A small second process that ends the server when this process is gone. It notices that by its
+// closed input, so it also works when this process was killed and could not clean up itself.
+function startGuard(serverPid: number): ChildProcess {
+  const script = `
+    const { spawnSync } = require("node:child_process");
+    process.stdin.resume().on("close", () => {
+      if (process.platform === "win32") spawnSync("taskkill", ["/pid", "${serverPid}", "/T", "/F"], { windowsHide: true });
+      else try { process.kill(${serverPid}); } catch {}
+    });`;
+  return spawn(process.execPath, ["-e", script], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+}
+
+export async function startServer(options: ServerOptions): Promise<ServerHandle> {
+  const { command = "start" } = options;
   const root = process.cwd();
-  if (!existsSync(path.join(root, ".next", "BUILD_ID"))) {
+  if (command === "start" && !existsSync(path.join(root, ".next", "BUILD_ID"))) {
     throw new Error("Run npm run build first (npm run test:mcp does this).");
   }
 
@@ -59,14 +81,15 @@ export async function startServer(options: { port: number; databaseUrl: string }
   // Explicit env vars win over the .env file that Next loads, so the server uses the test
   // database. globalSetup proves this before any test runs. The extra allowed.example host lets
   // a test prove that the running server reads its Origin allowlist from env.
-  const child = spawn(process.execPath, [nextBin, "start", "-p", String(options.port), "-H", "127.0.0.1"], {
+  const child = spawn(process.execPath, [nextBin, command, "-p", String(options.port), "-H", "127.0.0.1"], {
     cwd: root,
     env: {
       ...process.env,
-      DATABASE_URL: options.databaseUrl,
       ORDER_STATUS_SPEEDUP: "1",
       MCP_ALLOWED_ORIGIN_HOSTNAMES: "localhost,127.0.0.1,allowed.example",
-      NODE_ENV: "production",
+      NODE_ENV: command === "dev" ? "development" : "production",
+      ...options.env,
+      DATABASE_URL: options.databaseUrl,
       // Blank, so the server under test never gets the real key from .env.
       GEMINI_API_KEY: "",
       GEMINI_MODEL: "",
@@ -92,7 +115,13 @@ export async function startServer(options: { port: number; databaseUrl: string }
     exited = true;
   });
 
-  const handle: ServerHandle = { child, port: options.port, baseUrl: `http://127.0.0.1:${options.port}`, output };
+  const handle: ServerHandle = {
+    child,
+    port: options.port,
+    baseUrl: `http://127.0.0.1:${options.port}`,
+    output,
+    guard: startGuard(child.pid!),
+  };
 
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline) {
@@ -106,7 +135,8 @@ export async function startServer(options: { port: number; databaseUrl: string }
 }
 
 export async function stopServer(handle: ServerHandle): Promise<void> {
-  const { child } = handle;
+  const { child, guard } = handle;
+  guard.kill(); // no longer needed
   if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
 
   const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));

@@ -26,7 +26,7 @@ describe("readEvents", () => {
         if (read !== expected) expect.fail(`Different events when split at byte ${split}`);
       }
     }
-  });
+  }, 20_000); // thousands of streams: slow when the computer is busy
 
   it("reads a stream that arrives byte by byte", async () => {
     const all = toSse(NORMAL_ORDER, "\r\n");

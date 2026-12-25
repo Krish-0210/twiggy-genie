@@ -6,8 +6,8 @@ import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import type { GenieModel } from "@/server/genie/model";
 import type { ToolName } from "@/server/mcp/descriptions";
 
-type CallOptions = Parameters<MockLanguageModelV4["doStream"]>[0];
-type StreamResult = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>;
+export type CallOptions = Parameters<MockLanguageModelV4["doStream"]>[0];
+export type StreamResult = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>;
 type StreamPart = StreamResult["stream"] extends ReadableStream<infer Part> ? Part : never;
 type FinishReason = Extract<StreamPart, { type: "finish" }>["finishReason"]["unified"];
 
@@ -27,6 +27,9 @@ export type Seen = {
 };
 
 export type FakeStep = FakePart[] | ((seen: Seen) => FakePart[]);
+
+// How fast an answer is streamed: the wait before it starts, and before every next piece.
+export type Pace = { firstMs: number; eachMs: number };
 
 export const TOKENS_PER_CALL = { input: 100, output: 10 };
 
@@ -61,7 +64,14 @@ function seenIn(options: CallOptions): Seen {
   };
 }
 
-function play(parts: FakePart[], callId: string, signal: AbortSignal | undefined): Promise<StreamResult> {
+// Turns the parts into the answer of a model. Without a pace there are no delays, so a script also
+// runs while a test holds the timers. With one, text comes word by word.
+export function play(
+  parts: FakePart[],
+  callId: string,
+  signal: AbortSignal | undefined,
+  pace?: Pace,
+): Promise<StreamResult> {
   const chunks: StreamPart[] = [{ type: "stream-start", warnings: [] }];
   let reason: FinishReason = "stop";
   let finishes = true;
@@ -76,7 +86,12 @@ function play(parts: FakePart[], callId: string, signal: AbortSignal | undefined
       chunks.push({ type: "error", error: part.breakWith });
       finishes = false;
     } else if ("text" in part) {
-      chunks.push({ type: "text-start", id }, { type: "text-delta", id, delta: part.text }, { type: "text-end", id });
+      const deltas = pace ? part.text.split(/(?<=\s)/) : [part.text];
+      chunks.push(
+        { type: "text-start", id },
+        ...deltas.map((delta) => ({ type: "text-delta" as const, id, delta })),
+        { type: "text-end", id },
+      );
     } else if ("reasoning" in part) {
       chunks.push(
         { type: "reasoning-start", id },
@@ -103,8 +118,12 @@ function play(parts: FakePart[], callId: string, signal: AbortSignal | undefined
     });
   }
 
-  // No delays, so the script also runs while a test holds the timers.
-  const normalStream = () => simulateReadableStream({ chunks, initialDelayInMs: null, chunkDelayInMs: null });
+  const normalStream = () =>
+    simulateReadableStream({
+      chunks,
+      initialDelayInMs: pace?.firstMs ?? null,
+      chunkDelayInMs: pace?.eachMs ?? null,
+    });
   const hangs = parts.some((part) => "hang" in part);
   return Promise.resolve({ stream: hangs ? endlessStream(chunks, signal) : normalStream() });
 }
