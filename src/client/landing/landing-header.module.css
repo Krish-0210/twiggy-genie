@@ -1,0 +1,50 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--header-height);
+  padding-inline: var(--edge);
+  background-color: inherit; /* the tone of the scene, also while it changes */
+}
+
+.nav {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.nav > a {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color var(--fade);
+}
+
+.nav > a:hover {
+  color: var(--caramel);
+}
+
+.nav > .section {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .nav > .section {
+    display: flex;
+  }
+}
+
+/* The same rule as STAGE_MEDIA in progress.ts */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) {
+  .header:not([data-solid]) {
+    background-color: transparent;
+  }
+}

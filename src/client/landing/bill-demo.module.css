@@ -1,0 +1,47 @@
+.demo {
+  max-width: 440px;
+}
+
+.rail {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--caramel);
+}
+
+/* The paper comes out below the rail. */
+.slot {
+  overflow: hidden;
+  margin-inline: var(--space-2);
+}
+
+.demo .bill {
+  gap: var(--space-2);
+  padding-inline: var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .demo .bill {
+    gap: var(--space-3);
+    padding-inline: var(--space-5);
+  }
+}
+
+.bill h3 {
+  font-size: var(--size-title);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  justify-content: space-between;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: var(--size-small);
+}
+
+.facts dd {
+  font-weight: 600;
+}

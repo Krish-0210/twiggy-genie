@@ -1,0 +1,181 @@
+.page {
+  --edge: clamp(16px, 3.4vw, 64px); /* the left and right margin of the whole page */
+  --font-heading: var(--font-display), system-ui, sans-serif;
+
+  background-color: var(--scene-1);
+}
+
+/*
+ * globals.css keeps the space of the header free with scroll-padding. The browser then also takes
+ * the links in the sticky header for hidden, and scrolls when one gets the focus. That would move
+ * the stage, so here the targets below the header keep the distance themselves.
+ */
+html:has(.page) {
+  scroll-padding-top: 0;
+}
+
+.page main :is(section, a) {
+  scroll-margin-top: calc(var(--header-height) + var(--space-4));
+}
+
+.skipLink {
+  composes: skipLink from "./(app)/layout.module.css";
+}
+
+.headline {
+  font-size: clamp(2.75rem, 5.4vw, 5.25rem);
+  letter-spacing: -0.03em;
+  line-height: 0.98;
+}
+
+/* On the stage with the pot in the middle it takes two lines. */
+@media (min-width: 900px) {
+  .headline em {
+    display: block;
+  }
+}
+
+/* The one accent word */
+.headline em {
+  font-family: var(--font-accent), serif;
+  font-size: 1.12em;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+.apps {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-7) var(--edge);
+}
+
+.apps h2 {
+  max-width: 14ch;
+  font-size: clamp(2rem, 4.4vw, 4rem);
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+}
+
+.appsText {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+
+.appsText p {
+  max-width: 46ch;
+  font-size: var(--size-lead);
+  text-wrap: pretty;
+}
+
+.tools > div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  align-items: baseline;
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--control-line);
+}
+
+.tools dt {
+  color: var(--caramel);
+  font-weight: 600;
+}
+
+.tools dd {
+  grid-column: 2;
+  font-family: var(--font-heading);
+  font-size: var(--size-lead);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.address {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--control-line);
+  color: var(--muted);
+}
+
+.address code {
+  color: var(--text);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.93em;
+}
+
+/* The only bright place of the page. The buttons change colours, so they stay readable. */
+.closing {
+  --focus: var(--on-action);
+
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-7) var(--edge);
+  color: var(--on-action);
+  background: var(--action);
+  overflow: clip; /* the empty space around the very large letters */
+}
+
+.closing h2 {
+  font-size: 34vw;
+  font-stretch: 75%;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+  line-height: 0.86;
+}
+
+.closingText {
+  --action: var(--background);
+  --action-hover: var(--raised);
+  --action-press: var(--surface);
+  --on-action: var(--text);
+
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  font-size: var(--size-lead);
+}
+
+.closingText p {
+  max-width: 34ch;
+  text-wrap: pretty;
+}
+
+.closingText p a {
+  color: inherit;
+  font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .tools > div {
+    grid-template-columns: 6rem minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .tools dd {
+    grid-column: auto;
+    font-size: var(--size-title);
+  }
+}
+
+@media (min-width: 900px) {
+  .apps {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    min-height: 80svh;
+    padding-block: var(--space-8);
+  }
+
+  .closing {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    min-height: 58svh;
+  }
+
+  .closing h2 {
+    font-size: 25.5vw;
+  }
+
+  .closingText {
+    width: 300px;
+    padding-bottom: 1.6vw;
+  }
+}

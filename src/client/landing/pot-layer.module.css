@@ -1,0 +1,33 @@
+/* Without the stage: a picture in the normal flow, between the name and the headline. */
+.still {
+  height: min(44vh, 380px);
+  margin-inline: auto;
+}
+
+/* The same rule as STAGE_MEDIA in progress.ts */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) {
+  .layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* In the drawing the closed pot is 0.713 of the height, and its centre is 57% from the top. */
+  .still {
+    position: absolute;
+    top: calc(var(--y, var(--narrow-y)) * 100%);
+    left: calc(var(--x, var(--narrow-x)) * 100%);
+    height: calc(var(--height, var(--narrow-height)) * 100% / 0.713);
+    transform: translate(-50%, -57%) rotate(calc(var(--tilt, var(--narrow-tilt)) * 1rad));
+    transform-origin: 50% 57%;
+  }
+}
+
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) and (min-width: 900px) and (min-aspect-ratio: 13/10) {
+  .still {
+    top: calc(var(--y, var(--wide-y)) * 100%);
+    left: calc(var(--x, var(--wide-x)) * 100%);
+    height: calc(var(--height, var(--wide-height)) * 100% / 0.713);
+    transform: translate(-50%, -57%) rotate(calc(var(--tilt, var(--wide-tilt)) * 1rad));
+  }
+}
