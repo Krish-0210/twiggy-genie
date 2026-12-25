@@ -26,7 +26,7 @@ describe("ordering", () => {
     ]);
     expect(first.events.map((event) => event.type)).toEqual([
       "turn_started",
-      ...["tool_started", "tool_finished"], // search_restaurants
+      ...["tool_started", "tool_finished", "dishes_found"], // search_restaurants
       ...["tool_started", "tool_finished", "cart_updated"], // add_to_cart
       ...["tool_started", "tool_finished", "order_preview"], // preview_order
       ...["text_delta", "confirmation_request", "done"],

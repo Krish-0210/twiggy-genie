@@ -525,12 +525,15 @@ Each event is one server-sent event: an `event:` line with the type, a `data:` l
 | `text_delta` | `text` | The next piece of the reply; append it |
 | `tool_started` | `call_id`, `tool`, `label` | A tool call began; `label` is text for the user |
 | `tool_finished` | `call_id`, `tool`, `label`, `ok`, `code`, `duration_ms` | `code` is null on success |
+| `dishes_found` | `dishes` | 1 to 6 dishes from a successful search or menu, to show as cards (see below) |
 | `cart_updated` | `cart` | The cart after a change or a look (same shape as `GET /api/cart`) |
 | `order_preview` | `preview` | The order to show the user (same shape as `POST /api/orders/preview`) |
 | `confirmation_request` | `kind` (`order` or `high_value`), `confirmation_id`, `total`, `expires_at` | Ask the user for a yes |
 | `order_updated` | `order` | An order was placed, tracked or cancelled (same shape as `GET /api/orders/{id}`) |
 | `error` | `code`, `message`, `next_step` | The reply failed |
 | `done` | `status` (`done` or `failed`), `model`, `tool_calls`, `input_tokens`, `output_tokens`, `duration_ms` | Always last |
+
+Each dish in `dishes_found` has exactly `dish_id`, `name`, `restaurant_id`, `restaurant_name`, `price`, `veg_type`, `spice_level`, `rating` (of the dish), `eta_minutes` and nothing else, so no description or other restaurant text. A search takes the first dish of each restaurant, then the second of each, and skips closed restaurants. A menu gives its first dishes, and none when the user cannot order from that restaurant. No dishes means no event. They are what the tool found, not always the dishes that Genie names in its reply.
 
 Rules for a front-end:
 
@@ -583,6 +586,9 @@ event: turn_started
 data: {"type":"turn_started","turn":1,"message_id":"366c1bdd-6c19-4e17-a2b6-2fbba54e9b6b"}
 
 …the search_restaurants tool events…
+
+event: dishes_found
+data: {"type":"dishes_found","dishes":[{"dish_id":"D0001","name":"Mysore Masala Dosa","restaurant_id":"R001","restaurant_name":"Chaat Hub 1","price":343,"veg_type":"veg",…},…]}
 
 event: tool_started
 data: {"type":"tool_started","call_id":"fake-2-0","tool":"add_to_cart","label":"Updating the cart"}

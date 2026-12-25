@@ -92,7 +92,7 @@ test("one order over two turns, with refusals that send nothing and no token any
   expect(await orderCountFor(userId)).toBe(1);
 
   expect(events.map((event) => event.type).filter((type) => !type.startsWith("tool_"))).toEqual([
-    ...["cart_updated", "order_preview", "order_updated"],
+    ...["dishes_found", "cart_updated", "order_preview", "order_updated"],
   ]);
   const everything = JSON.stringify([events, saved, results, placed, logs.map((log) => log.mock.calls)]);
   expect(everything).not.toContain(token);

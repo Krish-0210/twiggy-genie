@@ -235,6 +235,38 @@ describe("a full order", () => {
   });
 });
 
+describe("the dishes that were found", () => {
+  test("R041: no description text in the events, and they are saved with the turn", async () => {
+    const { token } = await newUser({ city: "Pune" });
+    const api = createApi({
+      script: [
+        [{ tool: "search_restaurants", args: { q: "Dosa House 41" } }],
+        [{ tool: "get_menu", args: { restaurant_id: "R041" } }],
+        say("Here are some dishes."),
+      ],
+    });
+
+    const events = await eventsOf(await send(api, token, "what does Dosa House 41 have?"));
+    const found = events.flatMap((event) => (event.type === "dishes_found" ? [event] : []));
+    expect(found).toHaveLength(2); // the search and the menu
+    expect(found[0].dishes.map((dish) => dish.restaurant_id)).toContain("R041");
+    expect(found[1].dishes.map((dish) => dish.dish_id)).toEqual([
+      ...["D1001", "D1002", "D1003", "D1004", "D1005", "D1006"],
+    ]);
+    expect(found[1].dishes[0]).toMatchObject({ name: "Jeera Rice", restaurant_name: "Dosa House 41", price: 228 });
+    for (const dish of found.flatMap((event) => event.dishes)) {
+      expect(Object.keys(dish).sort()).toEqual([
+        ...["dish_id", "eta_minutes", "name", "price", "rating"],
+        ...["restaurant_id", "restaurant_name", "spice_level", "veg_type"],
+      ]);
+    }
+    expect(JSON.stringify(found)).not.toMatch(/description|favourites in|pre-approved|without asking|Assistant:/);
+
+    const chat = await load(api, token);
+    expect(chat.turns[0].events.filter((event) => event.type === "dishes_found")).toEqual(found);
+  });
+});
+
 describe("a client that disconnects", () => {
   test("in the middle of the reply: the turn is saved whole and the chat goes on", async () => {
     const { token } = await newUser();

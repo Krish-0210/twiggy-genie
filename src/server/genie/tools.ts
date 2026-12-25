@@ -5,9 +5,17 @@ import { dynamicTool, jsonSchema, type ToolSet } from "ai";
 import type { AppError } from "@/server/errors";
 import type { ToolName } from "@/server/mcp/descriptions";
 import { formatToolErrorText } from "@/server/mcp/results";
-import { type CartOutput, cartOutputSchema, orderOutputSchema, previewOutputSchema } from "@/server/mcp/schemas";
+import {
+  type CartOutput,
+  cartOutputSchema,
+  type DishOutput,
+  menuOutputSchema,
+  orderOutputSchema,
+  previewOutputSchema,
+  searchOutputSchema,
+} from "@/server/mcp/schemas";
 import { genieError } from "./errors";
-import { type Emit, type GenieEvent, TOOL_LABELS } from "./events";
+import { type Emit, type FoundDish, type GenieEvent, MAX_DISHES_FOUND, TOOL_LABELS } from "./events";
 import {
   afterCall,
   beforeCall,
@@ -199,10 +207,14 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// The cart, preview or order for the front-end, always from the structured result and never from
-// text. Data that does not fit the schema gives no event.
+// The dishes, cart, preview or order for the front-end, always from the structured result and
+// never from text. Data that does not fit the schema gives no event.
 function dataEvent(tool: ToolName, data: unknown): GenieEvent | null {
   switch (tool) {
+    case "search_restaurants":
+      return dishesEvent(searchDishes(data));
+    case "get_menu":
+      return dishesEvent(menuDishes(data));
     case "add_to_cart":
     case "view_cart": {
       const cart = cartOutputSchema.safeParse(data);
@@ -221,4 +233,45 @@ function dataEvent(tool: ToolName, data: unknown): GenieEvent | null {
     default:
       return null;
   }
+}
+
+function dishesEvent(dishes: FoundDish[]): GenieEvent | null {
+  return dishes.length === 0 ? null : { type: "dishes_found", dishes: dishes.slice(0, MAX_DISHES_FOUND) };
+}
+
+// The first dish of each open restaurant, then the second of each, and so on, so that the cards
+// show several restaurants.
+function searchDishes(data: unknown): FoundDish[] {
+  const search = searchOutputSchema.safeParse(data);
+  if (!search.success) return [];
+  const open = search.data.restaurants.filter((restaurant) => restaurant.is_open);
+  const rounds = Math.max(0, ...open.map((restaurant) => restaurant.top_dishes.length));
+  return Array.from({ length: rounds }, (_, round) =>
+    open.flatMap((restaurant) => {
+      const dish = restaurant.top_dishes[round];
+      return dish ? [foundDish(dish, restaurant)] : [];
+    }),
+  ).flat();
+}
+
+// A menu of a restaurant that cannot take this user's order gives no cards.
+function menuDishes(data: unknown): FoundDish[] {
+  const menu = menuOutputSchema.safeParse(data);
+  if (!menu.success || !menu.data.ordering.can_order) return [];
+  return menu.data.dishes.map((dish) => foundDish(dish, menu.data.restaurant));
+}
+
+// Every field is picked by name, so a new field of a tool result never reaches the front-end.
+function foundDish(dish: DishOutput, restaurant: { id: string; name: string }): FoundDish {
+  return {
+    dish_id: dish.id,
+    name: dish.name,
+    restaurant_id: restaurant.id,
+    restaurant_name: restaurant.name,
+    price: dish.price,
+    veg_type: dish.veg_type,
+    spice_level: dish.spice_level,
+    rating: dish.rating,
+    eta_minutes: dish.eta_minutes,
+  };
 }

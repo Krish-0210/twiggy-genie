@@ -1,7 +1,7 @@
 // The events of one chat turn. The chat endpoint sends them to the front-end, the scripts print
 // them. They never contain a token, a key, the model's reasoning or a raw error.
 import type { ToolName } from "@/server/mcp/descriptions";
-import type { CartOutput, OrderOutput, PreviewOutput } from "@/server/mcp/schemas";
+import type { CartOutput, DishOutput, OrderOutput, PreviewOutput } from "@/server/mcp/schemas";
 
 // What the user reads while a tool runs. These 8 tools are also the only ones Genie may use.
 export const TOOL_LABELS: Record<ToolName, string> = {
@@ -17,12 +17,22 @@ export const TOOL_LABELS: Record<ToolName, string> = {
 
 type ToolStep = { call_id: string; tool: ToolName; label: string };
 
+// A dish to show as a card. Only these facts: never a description or other restaurant text.
+export const MAX_DISHES_FOUND = 6;
+
+export type FoundDish = Pick<DishOutput, "name" | "price" | "veg_type" | "spice_level" | "rating" | "eta_minutes"> & {
+  dish_id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+};
+
 export type GenieEvent =
   | { type: "turn_started"; turn: number; message_id: string }
   | { type: "text_delta"; text: string }
   | ({ type: "tool_started" } & ToolStep)
   // code is null on success
   | ({ type: "tool_finished"; ok: boolean; code: string | null; duration_ms: number } & ToolStep)
+  | { type: "dishes_found"; dishes: FoundDish[] } // from a search or a menu, 1 to MAX_DISHES_FOUND
   | { type: "cart_updated"; cart: CartOutput }
   | { type: "order_preview"; preview: PreviewOutput }
   | {

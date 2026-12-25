@@ -131,6 +131,9 @@ export function createPrinter(mainModel: string) {
         line(`  [tool] ${event.tool}: ${result} (${event.duration_ms} ms)`);
         break;
       }
+      case "dishes_found":
+        line(`  Dishes shown: ${event.dishes.map((dish) => `${dish.name} (${formatRupees(dish.price)})`).join(", ")}`);
+        break;
       case "cart_updated":
         line(cartBlock(event.cart));
         break;
