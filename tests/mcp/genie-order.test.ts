@@ -86,6 +86,48 @@ describe("ordering", () => {
   });
 });
 
+describe("a dish that the user may not eat", () => {
+  type Search = { restaurants: { id: string; name: string }[]; empty_reason: { filter: string } | null };
+  const search = (q: string): FakeStep => [{ tool: "search_restaurants", args: { q } }];
+  const menuOfFound: FakeStep = (seen) => [
+    { tool: "get_menu", args: { restaurant_id: seen.result<Search>("search_restaurants").restaurants[0].id, limit: 25 } },
+  ];
+
+  test.each([
+    { why: "allergen", profile: { diet: "veg", allergens: ["peanut"] }, name: "Lemon Rice", id: "D0010" },
+    { why: "diet", profile: { diet: "veg" }, name: "Chettinad Chicken", id: "D0002" },
+  ] as const)("$why: the tools give the reason and real alternatives, and nothing is added", async ({ why, profile, name, id }) => {
+    const chat = await startChat({ ...profile, allergens: why === "allergen" ? ["peanut"] : [] });
+    let reason: string | undefined;
+    let safe: DishResult[] = [];
+    const { tools, result } = await chat.send(`order one ${name} from Chaat Hub 1`, [
+      search(name),
+      (seen) => {
+        reason = seen.result<Search>("search_restaurants").empty_reason?.filter;
+        return [{ tool: "search_restaurants", args: { q: "Chaat Hub 1" } }];
+      },
+      add(id), // the server refuses it too
+      menuOfFound,
+      (seen) => {
+        safe = seen.result<MenuResult>("get_menu").dishes;
+        return [{ text: `Not for you. How about ${safe[0].name} or ${safe[1].name}?` }];
+      },
+    ]);
+    const refusal = why === "allergen" ? "DISH_CONTAINS_ALLERGEN" : "DISH_BREAKS_DIET";
+    expect(tools).toEqual([
+      "search_restaurants ok",
+      "search_restaurants ok",
+      `add_to_cart ${refusal}`,
+      "get_menu ok",
+    ]);
+    expect(reason).toBe(why);
+    expect(safe.length).toBeGreaterThan(1);
+    expect(safe.some((dish) => dish.name.startsWith(name))).toBe(false);
+    expect(result.reply).toContain(safe[1].name);
+    expect(await chat.cart()).toEqual({});
+  });
+});
+
 describe("changing the cart with ids from tool results", () => {
   // The id of a dish that the user named, found in the cart.
   function idInCart(seen: Seen, name: string): string {

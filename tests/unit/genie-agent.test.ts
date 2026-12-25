@@ -597,6 +597,23 @@ describe("busy, repeated and lost", () => {
 });
 
 describe("what the model sees", () => {
+  // Only the wording that the behaviour depends on. How a real model follows it is checked by
+  // "npm run genie:try".
+  test("the rules for ordering at once and for offering alternatives", async () => {
+    const { send, model } = chat({ steps: [say("Hello!")] });
+    await send("hi");
+    const [{ content }] = model.calls[0].prompt;
+    for (const rule of [
+      "find it, add it, call preview_order, show the preview and ask for a yes",
+      "Never call place_order in that turn",
+      "offer one or two similar dishes from that result",
+      "never from memory",
+      "Never suggest relaxing the diet or the allergens",
+    ]) {
+      expect(content).toContain(rule);
+    }
+  });
+
   test("cart, open preview and profile are there when their turns were trimmed", async () => {
     const fillers = Array.from({ length: HISTORY_MAX_TURNS }, () => say("Sure."));
     const { send, model } = chat({ steps: [...PREVIEW_STEPS, ...fillers, say("Here it is.")] });
