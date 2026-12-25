@@ -160,7 +160,7 @@
 
 /* A control that gets the keyboard focus stops clear of the bar above and the text box below. */
 .messages :is(a, button) {
-  scroll-margin-block: 52px 260px;
+  scroll-margin-block: calc(var(--header-height) + var(--space-4) + 52px) 260px;
 }
 
 /* Most of the time the chat is there at once. The words only come when it takes longer. */

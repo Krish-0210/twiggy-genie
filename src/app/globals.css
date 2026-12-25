@@ -12,9 +12,17 @@
 
 html {
   background: var(--background);
-  scroll-padding-top: calc(var(--header-height) + var(--space-4)); /* nothing stops under the sticky header */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+/*
+ * Nothing stops under the sticky header. The targets keep the distance themselves: with
+ * scroll-padding on the page the browser takes the links in the header for hidden, and the page
+ * jumps when one of them gets the focus. :where, so that any class can set its own distance.
+ */
+:where(main, main :is(section, a, button, input, select, textarea, [tabindex])) {
+  scroll-margin-top: calc(var(--header-height) + var(--space-4));
 }
 
 body {
