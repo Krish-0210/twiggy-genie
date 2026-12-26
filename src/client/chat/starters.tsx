@@ -10,7 +10,7 @@ export type ChatProfile = { name: string; city: City; diet: Diet; allergens: All
 
 // Any diet, any city and any allergy must be able to use these.
 const STARTERS = [
-  "Something quick under Rs 250",
+  "Something quick under ₹250",
   "What is good near me tonight?",
   "Something light for dinner",
   "Show me something very spicy",

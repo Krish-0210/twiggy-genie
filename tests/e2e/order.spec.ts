@@ -25,7 +25,7 @@ test("sign up, order with Genie, confirm and track", async ({ page }) => {
     await send(page, "one masala dosa please");
     await expect(confirm).toBeEnabled();
     await expect(bill).toContainText("Masala Dosa");
-    await expect(bill).toContainText("Total Rs 343");
+    await expect(bill).toContainText("Total ₹343");
     await expect(page.getByRole("complementary", { name: "Cart" })).toContainText("Masala Dosa");
     expect(await orders(page)).toHaveLength(0);
   });

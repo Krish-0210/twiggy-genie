@@ -83,7 +83,7 @@ export function BudgetField({ value, onChange, error }: BudgetFieldProps) {
       <Field
         label="Amount in rupees"
         name="default_budget"
-        prefix="Rs"
+        prefix="₹"
         inputMode="numeric"
         autoComplete="off"
         value={value}

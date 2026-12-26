@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { keepAmounts } from "@/client/format";
+import { showRupeeSign } from "@/client/format";
 import { Button } from "@/client/ui/button";
 import { AlertIcon, HandiIcon } from "@/client/ui/icons";
 import type { ConfirmationCard } from "./confirmation";
@@ -33,7 +33,7 @@ export function MessageList({ turns, card, busy, isReopened, now, onSend, onReus
             <div className={styles.answer}>
               <span className="visually-hidden">Genie: </span>
               <Steps turn={turn} waitingText={isReopened ? "Still answering. One moment" : "Thinking"} />
-              {turn.text !== "" && <p className={styles.text}>{keepAmounts(turn.text)}</p>}
+              {turn.text !== "" && <p className={styles.text}>{showRupeeSign(turn.text)}</p>}
               {turn.status === "failed" && (
                 <FailedTurn turn={turn} onReuse={index === turns.length - 1 && !busy ? onReuse : null} />
               )}
@@ -55,7 +55,7 @@ function FailedTurn({ turn, onReuse }: { turn: Turn; onReuse: ((text: string) =>
       <div>
         {turn.error ? (
           <p>
-            <strong>{turn.error.message}</strong> {turn.error.nextStep}
+            <strong>{showRupeeSign(turn.error.message)}</strong> {showRupeeSign(turn.error.nextStep)}
           </p>
         ) : (
           // The server stopped in the middle, so nobody knows how far it came.

@@ -12,7 +12,7 @@ const dish = {
 const quantity = 2;
 
 export const EXAMPLE = {
-  request: "Veg biryani for two, under Rs 500",
+  request: "Veg biryani for two, under ₹500",
   budget: 500,
   restaurant: "Royal Corner 4",
   dish,

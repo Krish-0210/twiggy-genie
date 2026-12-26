@@ -8,7 +8,7 @@ type LabelProps = FieldTextProps & { label: string };
 
 type FieldProps = Omit<ComponentProps<"input">, "id" | "prefix"> &
   LabelProps & {
-    prefix?: string; // a unit before the text, such as "Rs"
+    prefix?: string; // a unit before the text, such as "₹"
     end?: ReactNode; // a small button inside the box, such as "Show" for a password
   };
 

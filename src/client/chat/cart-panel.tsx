@@ -1,4 +1,4 @@
-import { formatRupees, keepAmounts } from "@/client/format";
+import { formatRupees, showRupeeSign } from "@/client/format";
 import { Button } from "@/client/ui/button";
 import { AlertIcon, ClockIcon, RefreshIcon } from "@/client/ui/icons";
 import styles from "./cart-panel.module.css";
@@ -64,7 +64,7 @@ function Ticket({ cart }: { cart: CartOutput }) {
         {cart.budget_message && (
           <p className={`${styles.fact} ${styles.budget}`}>
             <AlertIcon size={18} />
-            <span className="numbers">{keepAmounts(cart.budget_message)}</span>
+            <span className="numbers">{showRupeeSign(cart.budget_message)}</span>
           </p>
         )}
       </div>

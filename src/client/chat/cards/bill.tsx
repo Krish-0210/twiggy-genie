@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { formatRupees, keepAmounts } from "@/client/format";
+import { formatRupees, showRupeeSign } from "@/client/format";
 import { AlertIcon } from "@/client/ui/icons";
 import { HIGH_VALUE_THRESHOLD } from "@/server/domain/constants";
 import type { PreviewOutput } from "../types";
@@ -40,7 +40,7 @@ export function Bill({ preview, answer }: { preview: PreviewOutput; answer?: Ans
         {preview.budget_message && (
           <p className={styles.budget}>
             <AlertIcon size={18} />
-            <span>{keepAmounts(preview.budget_message)} You can still order.</span>
+            <span>{showRupeeSign(preview.budget_message)} You can still order.</span>
           </p>
         )}
       </div>
@@ -68,7 +68,7 @@ export function Bill({ preview, answer }: { preview: PreviewOutput; answer?: Ans
   );
 }
 
-// "Masala Dosa ........ Rs 343". The dots lead the eye to the price.
+// "Masala Dosa ........ ₹343". The dots lead the eye to the price.
 function Dotted({ amount, children }: { amount: string; children: ReactNode }) {
   return (
     <span className={styles.dotted}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCount, formatCountdown, formatDateTime, formatDuration, formatTime, keepAmounts } from "@/client/format";
+import { formatCount, formatCountdown, formatDateTime, formatDuration, formatRupees, formatTime, showRupeeSign } from "@/client/format";
 
 describe("times", () => {
   it("are in India time, with plain spaces", () => {
@@ -34,8 +34,30 @@ describe("formatDuration and formatCount", () => {
   });
 });
 
-describe("keepAmounts", () => {
-  it("joins Rs and its number, and changes nothing else", () => {
-    expect(keepAmounts("Total Rs 2,045 is above Rs 500. Dear Rs yes")).toBe("Total Rs\u00a02,045 is above Rs\u00a0500. Dear Rs yes");
+describe("formatRupees", () => {
+  it.each([
+    [0, "₹0"],
+    [231, "₹231"],
+    [2045, "₹2,045"],
+    [200000, "₹2,00,000"],
+  ])("%i is %s, with Indian grouping", (amount, text) => {
+    expect(formatRupees(amount)).toBe(text);
+  });
+});
+
+describe("showRupeeSign", () => {
+  it("writes the rupee sign for Rs before a number, with or without a dot or space", () => {
+    expect(showRupeeSign("Rs 231")).toBe("₹231");
+    expect(showRupeeSign("Rs. 231")).toBe("₹231");
+    expect(showRupeeSign("Rs.231")).toBe("₹231");
+    expect(showRupeeSign("Rs 2,000")).toBe("₹2,000");
+  });
+
+  it("changes every price in a sentence and nothing else", () => {
+    expect(showRupeeSign("Total Rs 686 is above your default budget of Rs 500.")).toBe(
+      "Total ₹686 is above your default budget of ₹500.",
+    );
+    expect(showRupeeSign("Dear Rs yes. Rs")).toBe("Dear Rs yes. Rs");
+    expect(showRupeeSign("ARs 5 and Rsx")).toBe("ARs 5 and Rsx");
   });
 });

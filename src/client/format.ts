@@ -1,6 +1,10 @@
 // How money, times and counts are written. The same code runs on the server and in the browser,
 // and the result must be the same text, so nothing here depends on the user's language or clock zone.
-export { formatRupees } from "@/server/domain/pricing";
+
+// "₹2,045", "₹2,00,000". The server's own text in src/server/domain/pricing.ts still says "Rs".
+export function formatRupees(amount: number): string {
+  return `₹${amount.toLocaleString("en-IN")}`;
+}
 
 const INDIA_TIME = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Kolkata",
@@ -48,7 +52,9 @@ export function formatCount(count: number, one: string, many = `${one}s`): strin
   return `${count} ${count === 1 ? one : many}`;
 }
 
-// For whole sentences from the server: a line never ends between "Rs" and its number.
-export function keepAmounts(text: string): string {
-  return text.replace(/\bRs (?=\d)/g, "Rs\u00a0");
+// Text from Genie, the server and the budget: "Rs 231", "Rs. 231", "Rs.231" and "Rs 2,000" become
+// "₹231" and "₹2,000". Only "Rs" before a number changes, so "Dear Rs yes" stays as it is.
+// Use it on text the server wrote, never on what the user typed.
+export function showRupeeSign(text: string): string {
+  return text.replace(/\bRs\.?\s?(?=\d)/g, "₹");
 }
