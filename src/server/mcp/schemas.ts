@@ -141,6 +141,12 @@ const dishOutput = z.object({
   eta_minutes: z.number().int(),
 });
 
+// A dish to offer when nothing matched. not_met names the filters it misses.
+const alternativeOutput = dishOutput.extend({
+  restaurant: z.object({ id: z.string(), name: z.string(), city: z.string(), cuisine: z.string() }),
+  not_met: z.array(z.string()),
+});
+
 const lineOutput = z.object({
   dish_id: z.string(),
   name: z.string(),
@@ -193,6 +199,8 @@ export const searchOutputSchema = z.object({
       message: z.string(),
       relax_filter: z.string().nullable(),
       suggestion: z.string(),
+      alternatives: z.array(alternativeOutput),
+      alternatives_note: z.string().nullable(),
     })
     .nullable(),
 });
@@ -268,6 +276,7 @@ export const orderOutputSchema = z.object({
 });
 
 export type DishOutput = z.output<typeof dishOutput>;
+export type AlternativeOutput = z.output<typeof alternativeOutput>;
 export type LineOutput = z.output<typeof lineOutput>;
 export type SearchOutput = z.output<typeof searchOutputSchema>;
 export type MenuOutput = z.output<typeof menuOutputSchema>;

@@ -660,6 +660,24 @@ describe("what the model sees", () => {
     }
   });
 
+  test("nothing found is only half an answer", async () => {
+    const { send, model } = chat({ steps: [say("Hello!")] });
+    await send("hi");
+    const [{ content }] = model.calls[0].prompt;
+    for (const rule of [
+      "say so honestly, and in one question offer one or two dishes by name, restaurant and price",
+      "Take them from empty_reason.alternatives, say which wish they miss",
+      "do not search further for it",
+      '"Nothing found" alone is not an answer while a tool result of this turn has a dish to offer',
+      "Name a dish as available only when a tool result had it",
+      "Add an alternative only after the user picked it or let you choose",
+      "do not add a dish above it unless the user agreed to that price",
+      "If the search gave empty_reason.alternatives, offer one or two of those",
+    ]) {
+      expect(content).toContain(rule);
+    }
+  });
+
   test("plain text, and a bill that the card shows is not repeated", async () => {
     const { send, model } = chat({ steps: [say("Hello!")] });
     await send("hi");

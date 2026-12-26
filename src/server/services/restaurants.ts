@@ -6,6 +6,7 @@
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { dishes, restaurants, type Dish, type Restaurant, type User } from "@/server/db/schema";
+import { type Alternative, findAlternatives } from "@/server/domain/alternatives";
 import { CITY_CENTRES } from "@/server/domain/cities";
 import { ALLERGENS, type Allergen, type City, type Diet } from "@/server/domain/constants";
 import {
@@ -140,6 +141,45 @@ function emptyReasonMessage(filter: string, { input, city, profile }: EmptyReaso
   }
 }
 
+// A dish that misses some wishes of the search. Every field is named here or in toDishJson, so
+// the restaurant's description never gets in.
+function toAlternativeJson({ pair: { dish, restaurant, etaMinutes: eta }, notMet }: Alternative<Pair>) {
+  return {
+    ...toDishJson(dish, eta),
+    restaurant: { id: restaurant.id, name: restaurant.name, city: restaurant.city, cuisine: restaurant.cuisine },
+    not_met: notMet,
+  };
+}
+
+// One short phrase per filter that relaxSuggestion can name.
+function wishText(filter: string, input: SearchInput): string {
+  switch (filter) {
+    case "cuisine":
+      return `${input.cuisine} cuisine`;
+    case "min_rating":
+      return `a restaurant rated ${input.min_rating} or higher`;
+    case "max_price_band":
+      return `price band ${input.max_price_band} or lower`;
+    case "q":
+      return `"${input.q}"`;
+    case "max_price":
+      return `at most Rs ${input.max_price}`;
+    case "spice":
+      return `spice level ${input.min_spice ?? 0} to ${input.max_spice ?? 5}`;
+    case "max_eta":
+      return `delivery within ${input.max_eta} minutes`;
+    default:
+      return filter;
+  }
+}
+
+function alternativesNote(missed: string[], input: SearchInput): string {
+  return (
+    "Nothing matched. These dishes fit the diet, allergens and city and can be ordered now, " +
+    `but they do not meet every wish: ${missed.map((filter) => wishText(filter, input)).join(", ")}.`
+  );
+}
+
 export async function searchRestaurants(input: SearchInput, viewer: Viewer | null, now: Date = new Date()) {
   // 1. City. A logged-in user can only search their profile city. Both values are already
   //    normalised, so "bangalore" and "Bengaluru" are the same city here.
@@ -180,7 +220,7 @@ export async function searchRestaurants(input: SearchInput, viewer: Viewer | nul
 
   // 5. Run the filters in this exact order. A null keep means that filter is not set.
   //    Each pair is one dish, so all dish filters hold for the SAME dish.
-  //    Filters are never relaxed or retried to find a result, and descriptions are never used.
+  //    Filters are never relaxed or retried to fill restaurants, and descriptions are never used.
   const words = input.q ? input.q.toLowerCase().split(/\s+/).filter(Boolean) : [];
   const cuisine = input.cuisine?.toLowerCase();
   const { min_rating: minRating, max_price_band: maxPriceBand, max_price: maxPrice, max_eta: maxEta } = input;
@@ -248,7 +288,10 @@ export async function searchRestaurants(input: SearchInput, viewer: Viewer | nul
 
   // 8. Explain an empty result by the first filter that left nothing.
   //    The relax hint never names the city, open, diet or allergen filters (domain/relax.ts).
+  //    The dishes to offer instead stay apart from restaurants, because they are no matches.
   const setFilters = steps.filter((step) => step.keep !== null).map((step) => step.filter);
+  const alternatives = funnel.firstEmptyStep === null ? [] : findAlternatives(pairs, steps, words);
+  const missed = setFilters.filter((filter) => alternatives.some(({ notMet }) => notMet.includes(filter)));
   const emptyReason =
     funnel.firstEmptyStep === null
       ? null
@@ -256,6 +299,8 @@ export async function searchRestaurants(input: SearchInput, viewer: Viewer | nul
           filter: funnel.firstEmptyStep,
           message: emptyReasonMessage(funnel.firstEmptyStep, { input, city, profile }),
           ...relaxSuggestion(funnel.firstEmptyStep, setFilters),
+          alternatives: alternatives.map(toAlternativeJson),
+          alternatives_note: alternatives.length > 0 ? alternativesNote(missed, input) : null,
         };
 
   // 9. Return. Undefined filters are left out of the JSON.

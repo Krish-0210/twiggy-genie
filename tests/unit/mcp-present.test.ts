@@ -250,6 +250,8 @@ describe("search", () => {
           message: "No Thai restaurants in Bengaluru.",
           relax_filter: "cuisine",
           suggestion: "Try again without the cuisine filter, or loosen it.",
+          alternatives: [],
+          alternatives_note: null,
         },
       }),
       true,
@@ -259,6 +261,43 @@ describe("search", () => {
     expect(searchText(output)).toBe(
       "No restaurants found. No Thai restaurants in Bengaluru. Try again without the cuisine filter, or loosen it.",
     );
+  });
+
+  test("an empty result offers its alternatives, also in the text, and never restaurant free text", () => {
+    const note = 'Nothing matched. They do not meet every wish: "idli".';
+    const output = toSearchOutput(
+      searchResult({
+        total_matches: 0,
+        next_offset: null,
+        restaurants: [],
+        empty_reason: {
+          filter: "q",
+          message: 'Nothing matches "idli".',
+          relax_filter: "q",
+          suggestion: "Try again without the search words filter, or loosen it.",
+          alternatives: [{ ...dosa, restaurant: restaurantJson, not_met: ["q"] }],
+          alternatives_note: note,
+        },
+      }),
+      true,
+    );
+    expect(output.restaurants).toEqual([]);
+    expect(output.empty_reason?.alternatives).toEqual([
+      {
+        ...dosa,
+        restaurant: { id: "R001", name: "Chaat Hub 1", city: "Bengaluru", cuisine: "South Indian" },
+        not_met: ["q"],
+      },
+    ]);
+    expect(output.empty_reason?.alternatives_note).toBe(note);
+    expect(() => searchOutputSchema.parse(output)).not.toThrow();
+    expect(searchText(output).split("\n")).toEqual([
+      'No restaurants found. Nothing matches "idli". Try again without the search words filter, or loosen it.',
+      note,
+      "D0001 Mysore Masala Dosa Rs 343 · ETA 32 min · from R001 Chaat Hub 1",
+    ]);
+    expectClean(output);
+    expectClean(searchText(output));
   });
 
   test("an offset past the end says there are no more results", () => {

@@ -88,7 +88,7 @@ Decisions in the model:
   - The unit is one dish paired with its restaurant, and every dish filter is checked against that same pair (the same-dish rule).
   - Filters run in a fixed order: `city`, `cuisine`, `min_rating`, `max_price_band`, `is_open`, `q`, `diet`, `allergen`, `max_price`, `spice`, `max_eta`.
   - A logged-in user's diet and allergens always apply, and they can only search their profile city (`CITY_MISMATCH`). Query filters can only tighten the profile.
-  - `empty_reason` names the first step that left nothing. No rule is relaxed or retried to find a result.
+  - `empty_reason` names the first step that left nothing. No rule is relaxed or retried to fill `restaurants`. `empty_reason.alternatives` holds up to 3 dishes that miss some wishes, each with the wishes it misses (`domain/alternatives.ts`). They follow the relax hint, so city, open, diet and allergens always hold.
   - Results are grouped by restaurant and sorted: restaurants that take orders first, then rating (high to low), then id. `limit` defaults to 10, with a maximum of 50.
 - **Dish rules for the cart.** One pure function, `dishRefusal` (`domain/cart-rules.ts`), checks a dish in a fixed order: restaurant in another city, restaurant not taking orders, allergen, diet. The cart, the preview and place order all call it, so they cannot drift apart. It runs only when a dish is added or its quantity goes up. Lowering a quantity or removing a dish always works, so a user can always fix a cart after the restaurant closed or their profile changed.
 - **Cart ETA.** The slowest dish's preparation time plus travel time from the profile address, because dishes are cooked in parallel. (`cartEtaMinutes` in `domain/eta.ts`)
@@ -436,7 +436,7 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 - **A generous limit on `/api/eval/token`.** 1000 tokens a minute per client address. Automated graders and our own tests make many calls, so a tight limit would break them. It still stops an endless loop from filling the database. The users it makes cannot log in.
 - **Dummy scrypt on log in.** When the email is unknown (or belongs to an eval user with no password), log in verifies against a dummy hash, so unknown emails take the same time as wrong passwords and cannot be discovered by timing.
 - **Search filters in TypeScript.** Search loads the restaurants and dishes and filters them in memory. This is simple, easy to test, and fine for 3,000 dishes. Move the filters into SQL if the catalogue grows.
-- **Funnel-based `empty_reason`.** It names the first filter that emptied the results. It is honest and never relaxes a rule, but it does not say which other filters would also have emptied them.
+- **Funnel-based `empty_reason`.** It names the first filter that emptied the results. It is honest, but it does not say which other filters would also have emptied them. The dishes it offers instead come from dropping one filter at a time, as the relax hint says. They stay apart from `restaurants`, so an offer never looks like a match.
 - **Fixed IST offset.** India has no daylight saving, so a constant +5:30 offset is correct and avoids a time zone dependency. Nothing depends on the machine's time zone.
 - **Integer rupees.** No float money anywhere, so there are no rounding errors in totals.
 - **Stages follow each order's ETA.** An order with a short ETA has a short cancel window (15% of its ETA).

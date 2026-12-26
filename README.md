@@ -358,7 +358,7 @@ Rules the server applies, whatever the arguments say:
 - **Another city.** `get_menu` for a restaurant in another city still shows its menu, filtered by the user's diet and allergens, with `ordering.can_order: false` and `ordering.code: "RESTAURANT_IN_OTHER_CITY"`. `add_to_cart` refuses its dishes.
 - **Budget.** Over budget is a warning only, shown in the cart and preview (`default_budget`, `over_budget`, `budget_message`, and the text line `Over budget warning: <message> This is only a warning; the order can still be placed.`). It never blocks an order. Only an order above Rs 2,000 needs a second confirmation: the first `place_order` is refused with `EXTRA_CONFIRMATION_REQUIRED`, and the user must agree again before the call with `confirm_high_value: true`.
 - **Confirmation.** `place_order` needs the `confirmation_id` from the latest `preview_order`. It works once, for 10 minutes, for one user and one exact cart. The delivery address always comes from the profile; `place_order` has no address argument. A clear "no" said in Genie's chat closes that preview only in that chat. Other clients are not told, and the id works until it expires (see [the no check](ARCHITECTURE.md#the-no-check-and-the-id-check)).
-- **Paging.** Results are small. Search returns 5 restaurants by default (at most 10) and the menu 10 dishes (at most 25). `next_offset` is the `offset` for the next page, or `null` when there is no more. An empty search has `empty_reason` with `relax_filter` and a `suggestion`, which never suggest relaxing the diet or allergens.
+- **Paging.** Results are small. Search returns 5 restaurants by default (at most 10) and the menu 10 dishes (at most 25). `next_offset` is the `offset` for the next page, or `null` when there is no more. An empty search has `empty_reason` with `relax_filter` and a `suggestion`, which never suggest relaxing the diet or allergens. It also has up to 3 `alternatives`: dishes this user can order now, each with the wishes it misses in `not_met`. They are offers, not matches, so `restaurants` stays empty.
 - **No restaurant descriptions in tool results.** Tool results carry only structured facts (name, cuisine, rating, open, distance, ETA, dishes), never the restaurants' free-text descriptions, some of which contain instructions aimed at assistants. See [Why tools never return restaurant descriptions](ARCHITECTURE.md#why-tools-never-return-restaurant-descriptions).
 
 ### Tool errors
@@ -1164,6 +1164,7 @@ How it works:
 - **Order.** Restaurants that take orders (`is_open` true) come first, then higher rating, then lower id. This order is stable.
 - **Open or not.** `is_open` says whether the restaurant takes orders. `open_hours` and `within_listed_hours` are information only (hours are in India time and may cross midnight) and never block anything. See the decision record in ARCHITECTURE.md.
 - **Empty results.** When nothing matches, `restaurants` is an empty list and `empty_reason` names the first filter that removed the last results (`filter`) with a one-sentence `message`. Possible filters, in the order they run: `city`, `cuisine`, `min_rating`, `max_price_band`, `is_open`, `q`, `diet`, `allergen`, `max_price`, `spice`, `max_eta`. Diet and allergen rules are never relaxed to find a result. `empty_reason` also has `relax_filter` (the filter worth relaxing, or `null`) and a `suggestion` sentence. `relax_filter` is never `city`, `is_open`, `diet` or `allergen`, and the suggestion never mentions the diet or allergens. `filter_counts` shows how many dishes were left after each step.
+- **Alternatives.** `empty_reason.alternatives` has up to 3 dishes to offer instead. The server drops the filter that `relax_filter` names and looks again, until something is left. City, diet and allergens always stay, and only open restaurants count. `not_met` lists the dropped filters that this dish misses, and `alternatives_note` says it in one sentence (`null` when there are no alternatives). When the search words were dropped, dishes with more of those words come first, then dishes of a cuisine that sells what was asked. When the price limit was dropped, cheaper dishes come first. After that the order is by rating, then id.
 - **Paging.** The response has `offset` (the one used) and `next_offset`: the `offset` for the next page, or `null` on the last page. `total_matches` does not change between pages. An `offset` past the end gives `restaurants: []` with `empty_reason: null`.
 - **Descriptions** are untrusted text from restaurant owners. They come back as `{"untrusted": true, "text": "..."}`, the response has a `notice` saying so, and they never affect filtering, sorting or any rule.
 - Each result has up to 5 `top_dishes` (best dish rating first), with everything needed to add a dish to a cart later: id, name, price, `veg_type`, `jain_friendly`, `spice_level`, `allergens`, rating, `prep_minutes` and `eta_minutes`. `matching_dish_count` is the number of matching dishes, and `total_matches` is the number of matching restaurants before `limit`.
@@ -1220,7 +1221,15 @@ curl -s "http://localhost:3000/api/restaurants?city=Delhi&cuisine=Chinese&exclud
     "filter": "allergen",
     "message": "Every dish left after the other filters contains one of your allergens (soy).",
     "relax_filter": "cuisine",
-    "suggestion": "Try again without the cuisine filter, or loosen it."
+    "suggestion": "Try again without the cuisine filter, or loosen it.",
+    "alternatives": [
+      { "id": "D0218", "name": "Kadai Paneer (Regular)", "price": 409, "veg_type": "veg", "jain_friendly": false,
+        "spice_level": 3, "allergens": ["dairy"], "rating": 4.9, "prep_minutes": 20, "eta_minutes": 42,
+        "restaurant": { "id": "R009", "name": "Dragon Express 9", "city": "Delhi", "cuisine": "North Indian" },
+        "not_met": ["cuisine"] },
+      …
+    ],
+    "alternatives_note": "Nothing matched. These dishes fit the diet, allergens and city and can be ordered now, but they do not meet every wish: Chinese cuisine."
   },
   "filter_counts": { "city": 500, "cuisine": 100, "min_rating": 100, "max_price_band": 100, "is_open": 100, "q": 100, "diet": 68, "allergen": 0, "max_price": 0, "spice": 0, "max_eta": 0 },
   "restaurants": []

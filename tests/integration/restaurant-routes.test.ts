@@ -93,6 +93,53 @@ describe("GET /api/restaurants", () => {
     expect(json.filter_counts).toBeTruthy();
   });
 
+  it("offers dishes when nothing matches, and keeps the price limit where it can", async () => {
+    const profile = { diet: "veg", allergens: ["tree_nut"] };
+    type Offer = { price: number; not_met: string[] };
+    const offersIn = async (city: string) => {
+      const token = await tokenFor({ ...profile, city });
+      const { status, json } = await search("?q=dessert&max_price=150", token);
+      expect(status).toBe(200);
+      expect([json.restaurants, json.total_matches]).toEqual([[], 0]);
+      expect(json.empty_reason.alternatives).toHaveLength(3);
+      expect(JSON.stringify(json.empty_reason)).not.toMatch(/description|untrusted|favourites in/);
+      return { offers: json.empty_reason.alternatives as Offer[], note: json.empty_reason.alternatives_note as string };
+    };
+
+    const mumbai = await offersIn("Mumbai");
+    for (const offer of mumbai.offers) {
+      expect(offer.price).toBeLessThanOrEqual(150);
+      expect(offer.not_met).toEqual(["q"]);
+    }
+    expect(mumbai.note).toMatch(/every wish: "dessert"\.$/);
+
+    const hyderabad = await offersIn("Hyderabad");
+    for (const offer of hyderabad.offers) {
+      expect(offer.price).toBeGreaterThan(150);
+      expect(offer.not_met).toEqual(["q", "max_price"]);
+    }
+    const prices = hyderabad.offers.map((offer) => offer.price);
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+    expect(hyderabad.note).toMatch(/every wish: "dessert", at most Rs 150\.$/);
+  });
+
+  it("offers dishes to an anonymous caller too, from open restaurants only", async () => {
+    const { status, json } = await search("?city=Delhi&cuisine=Chinese&exclude_allergens=soy&veg=true");
+    expect(status).toBe(200);
+    expect(json.restaurants).toEqual([]);
+    expect(json.empty_reason.alternatives).toHaveLength(3);
+    for (const offer of json.empty_reason.alternatives) {
+      expect(offer).toMatchObject({ veg_type: "veg", restaurant: { city: "Delhi" }, not_met: ["cuisine"] });
+      expect(offer.allergens).not.toContain("soy");
+    }
+  });
+
+  it("a search with results has no empty_reason, so no alternatives", async () => {
+    const { json } = await search("?city=Pune&veg=true&max_price=200");
+    expect(json.empty_reason).toBeNull();
+    expect(JSON.stringify(json)).not.toContain("alternatives");
+  });
+
   it("does not let query params loosen the token's diet", async () => {
     const token = await tokenFor({ diet: "veg", city: "Bengaluru", allergens: [] });
     const { json } = await search("?diet=nonveg", token);

@@ -10,6 +10,7 @@ import type { OrderJson } from "@/server/services/orders";
 import type { getMenu, searchRestaurants } from "@/server/services/restaurants";
 import { formatRupees } from "@/server/domain/pricing";
 import type {
+  AlternativeOutput,
   CartOutput,
   DishOutput,
   LineOutput,
@@ -22,6 +23,7 @@ import type {
 type SearchResult = Awaited<ReturnType<typeof searchRestaurants>>;
 type MenuResult = Awaited<ReturnType<typeof getMenu>>;
 type ServiceDish = SearchResult["restaurants"][number]["top_dishes"][number];
+type ServiceAlternative = NonNullable<SearchResult["empty_reason"]>["alternatives"][number];
 type ServiceLine = CartView["items"][number];
 
 // Search and menu return null for these only for anonymous callers. Every MCP call has a
@@ -43,6 +45,15 @@ function toDish(dish: ServiceDish): DishOutput {
     rating: dish.rating,
     prep_minutes: dish.prep_minutes,
     eta_minutes: dish.eta_minutes,
+  };
+}
+
+function toAlternative(alternative: ServiceAlternative): AlternativeOutput {
+  const { restaurant } = alternative;
+  return {
+    ...toDish(alternative),
+    restaurant: { id: restaurant.id, name: restaurant.name, city: restaurant.city, cuisine: restaurant.cuisine },
+    not_met: alternative.not_met,
   };
 }
 
@@ -114,6 +125,8 @@ export function toSearchOutput(result: SearchResult, openOnly: boolean): SearchO
           message: result.empty_reason.message,
           relax_filter: result.empty_reason.relax_filter,
           suggestion: result.empty_reason.suggestion,
+          alternatives: result.empty_reason.alternatives.map(toAlternative),
+          alternatives_note: result.empty_reason.alternatives_note,
         }
       : null,
   };
@@ -121,7 +134,15 @@ export function toSearchOutput(result: SearchResult, openOnly: boolean): SearchO
 
 export function searchText(output: SearchOutput): string {
   if (output.empty_reason) {
-    return `No restaurants found. ${output.empty_reason.message} ${output.empty_reason.suggestion}`;
+    const { message, suggestion, alternatives, alternatives_note: note } = output.empty_reason;
+    const lines = [`No restaurants found. ${message} ${suggestion}`];
+    if (note !== null) lines.push(note);
+    for (const d of alternatives) {
+      lines.push(
+        `${d.id} ${d.name} ${formatRupees(d.price)} · ETA ${d.eta_minutes} min · from ${d.restaurant.id} ${d.restaurant.name}`,
+      );
+    }
+    return lines.join("\n");
   }
   const { city, diet, allergens } = output.applied_filters;
   const avoiding = allergens.length > 0 ? `, avoiding ${allergens.join(", ")}` : "";

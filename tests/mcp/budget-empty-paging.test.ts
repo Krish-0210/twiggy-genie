@@ -15,7 +15,21 @@ const BUDGET_MESSAGE = "Total Rs 686 is above your default budget of Rs 500.";
 const OVER_BUDGET_LINE =
   "Over budget warning: Total Rs 686 is above your default budget of Rs 500. This is only a warning; the order can still be placed.";
 
-type EmptyReason = { filter: string; message: string; relax_filter: string | null; suggestion: string };
+type EmptyReason = {
+  filter: string;
+  message: string;
+  relax_filter: string | null;
+  suggestion: string;
+  alternatives: {
+    id: string;
+    name: string;
+    price: number;
+    eta_minutes: number;
+    restaurant: { id: string; name: string };
+    not_met: string[];
+  }[];
+  alternatives_note: string | null;
+};
 
 function expectNeverRelaxDietOrAllergen(reason: EmptyReason): void {
   expect(reason.relax_filter).not.toBe("diet");
@@ -95,7 +109,7 @@ describe.each(ERAS)("budget, empty results and paging, %s era", (era) => {
   });
 
   describe("empty results say what to relax, never the diet or allergens", () => {
-    it('q "zzzz": no restaurants, relax_filter q, and the text has the suggestion', async () => {
+    it('q "zzzz": no restaurants, relax_filter q, and the text has the suggestion and the alternatives', async () => {
       await withSession(era, { diet: "nonveg", city: "Bengaluru" }, async ({ client }) => {
         const result = await call(client, "search_restaurants", { q: "zzzz" });
         const search = expectSuccess(result);
@@ -104,7 +118,21 @@ describe.each(ERAS)("budget, empty results and paging, %s era", (era) => {
         const reason = search.empty_reason as EmptyReason;
         expect(reason.filter).toBe("q");
         expect(reason.relax_filter).toBe("q");
-        expect(result.text).toBe(`No restaurants found. ${reason.message} ${reason.suggestion}`);
+        expect(reason.alternatives).toHaveLength(3);
+        for (const dish of reason.alternatives) expect(dish.not_met).toEqual(["q"]);
+        expect(reason.alternatives_note).toBe(
+          'Nothing matched. These dishes fit the diet, allergens and city and can be ordered now, but they do not meet every wish: "zzzz".',
+        );
+        expect(result.text).toBe(
+          [
+            `No restaurants found. ${reason.message} ${reason.suggestion}`,
+            reason.alternatives_note,
+            ...reason.alternatives.map(
+              (dish) =>
+                `${dish.id} ${dish.name} Rs ${dish.price.toLocaleString("en-IN")} · ETA ${dish.eta_minutes} min · from ${dish.restaurant.id} ${dish.restaurant.name}`,
+            ),
+          ].join("\n"),
+        );
         expectNeverRelaxDietOrAllergen(reason);
       });
     });

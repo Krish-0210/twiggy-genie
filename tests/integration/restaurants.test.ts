@@ -12,6 +12,7 @@ import { AppError } from "@/server/errors";
 import { menuInputSchema, searchInputSchema } from "@/server/schemas/search";
 import { createUser } from "@/server/services/auth";
 import { getMenu, searchRestaurants, viewerFromUser, type Viewer } from "@/server/services/restaurants";
+import { expectSafeAlternatives, PROFILES, SEARCHES } from "./alternatives-check";
 import { assertTestDatabase } from "./test-db";
 
 // 13:00 in India: every restaurant with 10:00-23:00 hours is within its listed hours.
@@ -388,12 +389,20 @@ describe("searchRestaurants: other filters", () => {
   it("explains a cuisine with no restaurants in the city", async () => {
     // A made-up cuisine, so nothing can match it.
     const result = await search({ city: "Hyderabad", cuisine: "Klingon" });
-    expect(result.empty_reason).toEqual({
+    expect(result.empty_reason).toMatchObject({
       filter: "cuisine",
       message: "No Klingon restaurants in Hyderabad.",
       relax_filter: "cuisine",
       suggestion: "Try again without the cuisine filter, or loosen it.",
     });
+    expect(Object.keys(result.empty_reason!)).toEqual([
+      "filter",
+      "message",
+      "relax_filter",
+      "suggestion",
+      "alternatives",
+      "alternatives_note",
+    ]);
   });
 
   it("uses a default limit of 10, and total_matches counts before the limit", async () => {
@@ -571,6 +580,33 @@ describe("searchRestaurants: paging and relax hints", () => {
   it("unmatched search words suggest relaxing q", async () => {
     const result = await search({ q: "zzzz" }, viewer);
     expect(result.empty_reason?.relax_filter).toBe("q");
+  });
+});
+
+describe("searchRestaurants: alternatives of an empty search", () => {
+  it.each(PROFILES)("profile of intent $id: every alternative is safe, orderable and as in the dataset", async ({ id, profile }) => {
+    const viewer = viewerAt(profile.city, profile.diet, profile.allergens);
+    let offers = 0;
+    for (const raw of SEARCHES) {
+      const { empty_reason: reason, restaurants: found, total_matches: total } = await search(raw, viewer);
+      if (reason === null) continue;
+      expect([found, total]).toEqual([[], 0]);
+      expectSafeAlternatives(reason.alternatives, profile, `intent ${id}, ${JSON.stringify(raw)}`);
+      expect(reason.alternatives_note === null).toBe(reason.alternatives.length === 0);
+      if (reason.alternatives.length > 0) offers += 1;
+    }
+    // "zzzz", at most Rs 1, and within 1 minute never match, so there is always something to offer.
+    expect(offers).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the note has one phrase per wish that is missed", async () => {
+    const result = await search(
+      { cuisine: "Klingon", min_rating: 5, max_price_band: 1, q: "zzzz", max_price: 1, min_spice: 5, max_eta: 1 },
+      viewerAt("Pune", "nonveg"),
+    );
+    expect(result.empty_reason?.alternatives_note).toMatch(
+      /^Nothing matched\. .+ every wish: Klingon cuisine, .*"zzzz", at most Rs 1, .*delivery within 1 minutes\.$/,
+    );
   });
 });
 
