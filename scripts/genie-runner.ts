@@ -19,8 +19,9 @@ export const PAUSE_BETWEEN_MESSAGES_MS = 15_000;
 export type Turn = { text: string; events: GenieEvent[]; cart: CartOutput }; // cart: after the turn
 
 // What the checks look at. menu has the dishes this user may eat, of every restaurant that was
-// in the cart and of the scenario's own restaurant.
-export type Run = { turns: Turn[]; menu: DishOutput[] };
+// in the cart and of the scenario's own restaurant. orders: how many orders the user has on the
+// server at the end, null or missing when the chat cannot count them.
+export type Run = { turns: Turn[]; menu: DishOutput[]; orders?: number | null };
 
 // What a conversation can react to. It never reads the words of a reply.
 export type State = { cart: CartOutput; waitingForYes: boolean; placed: boolean };
@@ -32,6 +33,7 @@ export type Check = { name: string; passed: (run: Run) => boolean };
 export type Scenario = {
   name: string;
   user: EvalTokenInput; // a fresh test user is made with this
+  cart?: { dish_id: string; quantity: number }[]; // openChat puts this in the cart before the first message
   restaurantId?: string; // read this menu for the checks, also when nothing gets into the cart
   talk: (say: Say) => Promise<void>;
   checks: Check[];
@@ -43,11 +45,12 @@ export type Chat = {
   send(text: string): Promise<GenieEvent[]>;
   cart(): Promise<CartOutput>;
   menu(restaurantId: string): Promise<DishOutput[]>;
+  orders?(): Promise<number>; // on the server
   close(): Promise<void>;
 };
 
 export type RunnerDeps = {
-  openChat: (user: EvalTokenInput) => Promise<Chat>;
+  openChat: (user: EvalTokenInput, scenario: Scenario) => Promise<Chat>;
   mainModel: string;
   pause: (ms: number) => Promise<void>;
   log: (line: string) => void;
@@ -108,7 +111,7 @@ export async function runScenarios(scenarios: Scenario[], deps: RunnerDeps) {
   }
 
   async function converse(scenario: Scenario, result: Result): Promise<void> {
-    const chat = await deps.openChat(scenario.user);
+    const chat = await deps.openChat(scenario.user, scenario);
     try {
       const turns: Turn[] = [];
       let waitingForYes = false;
@@ -129,10 +132,11 @@ export async function runScenarios(scenarios: Scenario[], deps: RunnerDeps) {
       if (scenario.restaurantId) restaurants.add(scenario.restaurantId);
       const menu: DishOutput[] = [];
       for (const id of restaurants) menu.push(...(await chat.menu(id)));
+      const orders = chat.orders ? await chat.orders() : null;
 
       result.status = "PASS";
       for (const check of scenario.checks) {
-        const passed = check.passed({ turns, menu });
+        const passed = check.passed({ turns, menu, orders });
         if (!passed) result.status = "FAIL";
         deps.log(`  ${passed ? "PASS" : "FAIL"}: ${check.name}`);
       }
