@@ -1,0 +1,57 @@
+# The live server. Start it with deploy/deploy.sh, which chooses the version (TWIGGY_TAG).
+name: twiggy
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  app:
+    image: ${TWIGGY_REGISTRY:-ghcr.io/krish-0210}/twiggy-genie:${TWIGGY_TAG:?use deploy/deploy.sh}
+    # No ports here: only Caddy can reach the app.
+    env_file: .env.production
+    init: true
+    restart: unless-stopped
+    # Long enough for a running chat reply to finish and be saved.
+    stop_grace_period: 70s
+    mem_limit: 1200m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  caddy:
+    image: caddy:2.11-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    # Only this variable, never the whole env file: Caddy needs no secrets.
+    environment:
+      SITE_ADDRESSES: ${SITE_ADDRESSES:?set it in .env.production}
+    volumes:
+      # The folder, not the file: after "git pull" a mounted single file would still be the old one.
+      - ./deploy/caddy:/etc/caddy:ro
+      # The certificates. Do not delete this volume: Let's Encrypt limits how many we may ask for.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [app]
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *logging
+
+  # Runs once in every release: migrations, then the seed.
+  migrate:
+    image: ${TWIGGY_REGISTRY:-ghcr.io/krish-0210}/twiggy-genie-migrate:${TWIGGY_TAG:?use deploy/deploy.sh}
+    profiles: [release]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set it in .env.production}
+    restart: "no"
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+volumes:
+  caddy-data:
+  caddy-config:

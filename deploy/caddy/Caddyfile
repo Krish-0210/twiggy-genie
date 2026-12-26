@@ -1,0 +1,31 @@
+{
+	servers {
+		# No HTTP/3: it needs UDP port 443, which is closed on the server.
+		protocols h1 h2
+	}
+}
+
+# One or more addresses from .env.production. Caddy gets a certificate for each of them
+# and sends http to https.
+#
+# Access logs stay off, so that no token can end up in a log.
+# There is no "encode": Next.js compresses already, and chat events must not wait in a buffer.
+{$SITE_ADDRESSES} {
+	request_body {
+		max_size 1MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy app:3000 {
+		# The login limiter trusts this header, so it must hold the real client address
+		# and nothing that the client wrote.
+		header_up X-Forwarded-For {remote_host}
+		# Send every piece of a stream (/api/chat, /mcp) at once.
+		flush_interval -1
+		# During a release, requests wait for the new app container instead of failing: up to 70 s
+		# for a last chat reply (stop_grace_period), then a few seconds for the start.
+		lb_try_duration 90s
+	}
+}

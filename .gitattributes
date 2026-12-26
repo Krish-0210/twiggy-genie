@@ -1,0 +1,9 @@
+# These files run or are read on Linux, so they keep LF line endings on Windows too.
+*.sh text eol=lf
+*.yml text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+.env*.example text eol=lf
+# Certificates stay exactly as downloaded.
+*.pem -text

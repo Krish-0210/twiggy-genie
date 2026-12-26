@@ -1,0 +1,20 @@
+# An allow list: everything is kept out, then only what the build needs is let in.
+# So .env files, .git, .workflow, tests and any new file can never enter an image by accident.
+# Never allow .next: a local .next/standalone holds a copy of .env.
+*
+
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!src
+!public
+!scripts
+!drizzle
+!data/dishes.json
+!data/restaurants.json
+
+# Also inside the allowed folders: no env files and no keys, except the public RDS certificates.
+**/.env*
+**/*.pem
+!deploy/certs/rds-global-bundle.pem

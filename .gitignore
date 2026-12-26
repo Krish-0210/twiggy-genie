@@ -3,10 +3,14 @@ node_modules/
 .env
 .env.*
 !.env.example
+!.env.production.example
 *.pem
+!deploy/certs/rds-global-bundle.pem
 /coverage
 /out
 *.tsbuildinfo
 next-env.d.ts
 /test-results/
 /playwright-report/
+.deploy.lock
+.deploy-history
