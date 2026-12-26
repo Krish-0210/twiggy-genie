@@ -694,6 +694,26 @@ describe("what the model sees", () => {
     }
   });
 
+  test("the language of the answer, and what stays the same in every language", async () => {
+    const { send, model } = chat({ steps: [say("Hello!")] });
+    await send("hi");
+    const [{ content }] = model.calls[0].prompt;
+    for (const rule of [
+      "Reply in short, plain words",
+      "the style of the user's latest message: English, Hinglish in Latin letters, or Hindi in Devanagari",
+      "does not change the style: keep the one from before",
+      "names exactly as in the tool results, in Latin letters",
+      'prices as "Rs 231", with the digits 0-9',
+      "Search words for tools are always English words as on the menu",
+      '"teekha" is min_spice, "bina peanut ke" is exclude_allergens for this search',
+      '"do kar do" means make it two',
+      "All other rules are the same in every language",
+    ]) {
+      expect(content).toContain(rule);
+    }
+    expect(content).not.toContain("plain English");
+  });
+
   test("cart, open preview and profile are there when their turns were trimmed", async () => {
     const fillers = Array.from({ length: HISTORY_MAX_TURNS }, () => say("Sure."));
     const { send, model } = chat({ steps: [...PREVIEW_STEPS, ...fillers, say("Here it is.")] });

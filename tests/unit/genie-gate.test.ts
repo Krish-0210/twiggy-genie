@@ -164,6 +164,18 @@ describe("refusals before a call", () => {
     expect(decide(EMPTY_GATE, add)).toBeNull();
   });
 
+  test("SWAP_ADD_FIRST: swap words in Hinglish and Devanagari", () => {
+    const remove = { turn: 1, tool: "add_to_cart" as const, args: { dish_id: "D0001", quantity: 0, mode: "set" } };
+    const swaps = ["paneer badal do", "paneer ke badle mushroom", "uski jagah dosa", "paneer ke jagah dosa"];
+    for (const userText of [...swaps, "पनीर बदल दो", "पनीर की जगह मशरूम", "पनीर स्वैप करो", "पनीर रिप्लेस करो"]) {
+      expect(decide(EMPTY_GATE, { ...remove, userText })?.code, userText).toBe("SWAP_ADD_FIRST");
+      expect(decide(EMPTY_GATE, { ...remove, userText, dishAdded: true }), userText).toBeNull();
+    }
+    for (const userText of ["paneer hata do", "पनीर हटा दो", "बादल", "remove the naan, it was badly made"]) {
+      expect(decide(EMPTY_GATE, { ...remove, userText }), userText).toBeNull();
+    }
+  });
+
   test("PREVIEW_REQUIRED: place_order without a preview", () => {
     expect(new Chat().user("yes").place()).toBe("PREVIEW_REQUIRED");
   });

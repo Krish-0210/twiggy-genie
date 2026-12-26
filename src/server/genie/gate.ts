@@ -6,9 +6,12 @@
 //
 // For every tool call: decide -> save beforeCall -> send the call -> save afterCall.
 // All functions are pure: they return a new state and never change the one they were given.
+import { isClearNo, isClearYes } from "@/server/domain/answers";
 import type { ToolName } from "@/server/mcp/descriptions";
 import { formatToolErrorText } from "@/server/mcp/results";
 import { previewOutputSchema, type PreviewOutput } from "@/server/mcp/schemas";
+
+export { isClearNo, isClearYes };
 
 export type OpenPreview = {
   id: string; // the confirmation id
@@ -129,8 +132,11 @@ export function decide(state: GateState, call: GateCall): GateRefusal | null {
   return null;
 }
 
-// Words that ask for a swap. A swap said in other words is guided by the prompt only.
-const SWAP_WORDS = /\b(swap|replace|exchange|badal|instead of)/i;
+// Words that ask for a swap, in English, Hinglish and Devanagari. A swap said in other words is
+// guided by the prompt only. \b stands only before Latin words, because it does not know Devanagari.
+// "ki jagah" has no border, so that "uski jagah" counts. "badly" is not a swap.
+const SWAP_WORDS =
+  /\b(swap|replace|exchange|bada?l(?!y)|instead of)|k[ie] jagah|बदल|की जगह|के जगह|स्वैप|रिप्लेस/i;
 
 function isRemoval({ tool, args }: GateCall): boolean {
   return tool === "add_to_cart" && args.mode === "set" && args.quantity === 0;
@@ -231,130 +237,4 @@ export function unexpiredPreview(state: GateState, now: Date): OpenPreview | nul
   const { preview } = state;
   if (preview === null) return null;
   return now.getTime() < Date.parse(preview.details.expires_at) ? preview : null;
-}
-
-// ---------- The yes check and the no check ----------
-
-// Words and phrases that say yes, in English and Hinglish.
-const YES_PHRASES = [
-  ...["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "confirmed", "proceed"],
-  ...["go ahead", "do it", "place it", "place the order", "place my order", "place this order", "place order", "order it"],
-  ...["haan", "han", "haa", "ha", "ji haan", "theek hai", "thik hai", "bilkul", "pakka"],
-  ...["kar do", "kardo", "kr do", "krdo", "kar dijiye", "order kar do"],
-];
-
-// Polite or empty words that may stand next to a yes, but are not a yes on their own.
-const FILLER_WORDS = [
-  ...["please", "pls", "now", "it", "the", "this", "my", "order", "and"],
-  ...["ji", "bhai", "yaar", "thanks", "great", "perfect"],
-];
-
-// Words and phrases that say no. "don t" is "don't" after cleaning. "na" is not here, because
-// "kar do na" is a yes.
-const NO_PHRASES = [
-  ...["no", "nope", "nah", "cancel", "stop", "never mind", "nevermind", "forget it", "leave it", "skip it"],
-  ...["don t", "dont", "don t place", "dont place", "do not place", "don t order", "dont order", "do not order"],
-  ...["don t do", "dont do", "do not do", "don t want", "dont want", "do not want"],
-  ...["don t confirm", "dont confirm", "do not confirm"],
-  ...["nahi", "nahin", "nahi chahiye", "nahin chahiye", "nahi karna", "nahin karna"],
-  ...["nhi", "nhi chahiye", "nhi karna", "mat kro", "mat krna", "place mat kro", "cancel kro", "cancel krdo"],
-  ...["mat karo", "mat kariye", "mat karna", "mat kar", "place mat karo"],
-  ...["rehne do", "rahne do", "rehne dijiye", "chhodo", "chhod do", "jaane do"],
-  ...["cancel karo", "cancel kar do", "cancel kardo", "cancel kr do", "cancel kar dijiye"],
-];
-
-// These say yes on their own, but before a no they only mean "I see": "ok cancel".
-const OK_PHRASES = ["ok", "okay", "theek hai", "thik hai"];
-
-const YES = new Set(YES_PHRASES.map(squeeze));
-const NO = new Set(NO_PHRASES.map(squeeze));
-const OK = new Set(OK_PHRASES.map(squeeze));
-const FILLER = new Set(FILLER_WORDS.map(squeeze));
-const NO_FILLER = new Set(["i", "sorry", "actually"].map(squeeze)); // only next to a no
-const LONGEST_PHRASE = 3; // words in "place the order"
-
-// Friendly signs that change nothing next to a yes: "yes 👍", "haan 🙏", "ok :)". On their own they
-// are not a yes. Every sign that is not listed (👎, 🤔) still means "ask again".
-const FRIENDLY_SIGNS =
-  /(?:[👍👌🙏🙌👏💯🔥🎉🥳✅✔❤♥🧡💛💚💙💜😀😃😄😁😊🙂😋😍🤩🤗😇😎]|[:;]-?[)d](?!\w))[\u{1F3FB}-\u{1F3FF}\uFE0F]*/gu;
-
-// True only when the message has a yes and every other word is filler. It is a list of what is
-// allowed, so a no, a change, a number, an unlisted emoji or any new word means "ask the user again".
-// A wrong false costs one more question. A wrong true could place an order.
-export function isClearYes(message: string): boolean {
-  const words = wordsOf(message);
-  // "ha" is a yes, but "ha ha" is laughter.
-  if (words.join(" ").includes("ha ha")) return false;
-
-  let saidYes = false;
-  let i = 0;
-  while (i < words.length) {
-    const yesLength = phraseLengthAt(YES, words, i);
-    if (yesLength > 0) {
-      saidYes = true;
-      i += yesLength;
-    } else if (FILLER.has(words[i])) {
-      i += 1;
-    } else {
-      return false;
-    }
-  }
-  return saidYes;
-}
-
-// True only when the message has a no and every other word is filler or an "ok". Also a list of what
-// is allowed, so "no peanuts", "no, make it two" and "no?" are left to the model.
-// A wrong true costs one new preview. A wrong false leaves the preview open for a later yes.
-export function isClearNo(message: string): boolean {
-  const words = wordsOf(message.replace(THUMBS_DOWN, " "));
-  if (DOUBLE_NO.test(words.join(" "))) return false;
-
-  let saidNo = false;
-  let i = 0;
-  while (i < words.length) {
-    const noLength = phraseLengthAt(NO, words, i);
-    const yesLength = phraseLengthAt(YES, words, i);
-    if (noLength > 0) {
-      saidNo = true;
-      i += noLength;
-    } else if (yesLength > 0) {
-      // Checked before filler: "no, order it" is a yes to something.
-      if (!OK.has(words.slice(i, i + yesLength).join(" "))) return false;
-      i += yesLength;
-    } else if (FILLER.has(words[i]) || NO_FILLER.has(words[i])) {
-      i += 1;
-    } else {
-      return false;
-    }
-  }
-  return saidNo;
-}
-
-// "don't cancel" and "cancel mat karo" ask us to go on.
-const DOUBLE_NO = /\b(don ?t|do not) (cancel|stop|leave|forget|skip)|\bcancel (mat|nahin?|nhi) ka?r/;
-
-const THUMBS_DOWN = /👎[\u{1F3FB}-\u{1F3FF}\uFE0F]*/gu;
-
-// The words of a message, without friendly signs and punctuation. "?" and every other sign that is
-// not listed here stays in its word, so that word is on no list.
-function wordsOf(message: string): string[] {
-  const cleaned = squeeze(message.toLowerCase()).replace(FRIENDLY_SIGNS, " ").replace(/[.,!;:'"‘’“”…–—-]/g, " ");
-  // "you" is filler only in "thank you": "you sure" is a question.
-  return cleaned.trim().replace(/\s+/g, " ").replace(/\bthank you\b/g, "thanks").split(" ");
-}
-
-// How many words the phrase starting at this position has, or 0. The longest phrase wins,
-// so "do" and "kar" are accepted only as part of a phrase.
-function phraseLengthAt(phrases: Set<string>, words: string[], start: number): number {
-  for (let length = LONGEST_PHRASE; length > 0; length--) {
-    const phrase = words.slice(start, start + length);
-    if (phrase.length === length && phrases.has(phrase.join(" "))) return length;
-  }
-  return 0;
-}
-
-// Turns repeated letters into one, so "yesss" is "yes" and "haaan" is "haan". The lists go
-// through the same function, so both sides always match.
-function squeeze(text: string): string {
-  return text.replace(/([a-z])\1+/g, "$1");
 }
