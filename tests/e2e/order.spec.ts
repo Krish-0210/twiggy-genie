@@ -70,7 +70,7 @@ test("Cancel closes the bill for good, and a later yes orders nothing", async ({
   await send(page, "one masala dosa please");
   await bill.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByText("You said no, so this was not placed.")).toBeVisible();
-  await expect(page.getByText("Okay, I did not place anything.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Messages" }).getByText("Okay, I did not place anything.")).toBeVisible();
   await expect(bill).toHaveCount(0);
 
   await page.reload();
