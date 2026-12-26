@@ -101,7 +101,7 @@ export function Stage({ headline }: { headline: ReactNode }) {
                       <RollLabel>Ask Genie</RollLabel>
                     </LinkButton>
                   </Magnetic>
-                  <LinkButton href="#how" variant="quiet" className={styles.more}>
+                  <LinkButton href="#how" variant="secondary" className={styles.more}>
                     <RollLabel>How it works</RollLabel>
                   </LinkButton>
                 </div>

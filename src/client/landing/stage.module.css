@@ -93,8 +93,9 @@
   align-items: center;
 }
 
+/* As wide inside as the primary button beside it. */
 .links .more {
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-5);
 }
 
 @media (min-width: 900px) {
@@ -226,6 +227,13 @@
   :global(html[data-motion="on"]) .wordmark {
     font-size: 32.4vw;
     font-stretch: 85%;
+  }
+}
+
+/* The narrowest text column beside the pot: both buttons a little tighter, so they stay on one line. */
+@media (min-height: 540px) and (min-width: 900px) and (max-width: 1199px) and (min-aspect-ratio: 13/10) {
+  :global(html[data-motion="on"]) .links a {
+    padding-inline: var(--space-4);
   }
 }
 
