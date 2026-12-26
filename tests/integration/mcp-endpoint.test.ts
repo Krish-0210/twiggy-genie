@@ -3,6 +3,8 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DELETE, GET, POST } from "@/app/mcp/route";
+import { MCP_MAX_REQUESTS_PER_MINUTE, mcpLimiter } from "@/server/lib/rate-limit";
+import { issueToken } from "@/server/services/auth";
 import { makeUser } from "./helpers";
 
 const URL_MCP = "http://localhost/mcp";
@@ -128,6 +130,70 @@ describe("stateless handler", () => {
   it("GET and DELETE with a valid token give 405", async () => {
     expect((await GET(mcpRequest({ authorization: `Bearer ${token}`, method: "GET" }))).status).toBe(405);
     expect((await DELETE(mcpRequest({ authorization: `Bearer ${token}`, method: "DELETE" }))).status).toBe(405);
+  });
+});
+
+// The limiter is filled directly, so the tests do not send 300 requests. Each test uses its own
+// user, so the other tests in this file are not limited.
+function useUpLimit(userId: string) {
+  for (let i = 0; i < MCP_MAX_REQUESTS_PER_MINUTE; i++) mcpLimiter.hit(userId);
+}
+
+describe("rate limit on /mcp", () => {
+  it("answers 429 with Retry-After when the user has used up the limit", async () => {
+    const limited = await makeUser();
+    useUpLimit(limited.user.id);
+
+    const response = await POST(mcpRequest({ authorization: `Bearer ${limited.token}` }));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    const seconds = Number(response.headers.get("retry-after"));
+    expect(seconds).toBeGreaterThanOrEqual(1);
+    expect(seconds).toBeLessThanOrEqual(60);
+    expect(await response.json()).toEqual({
+      jsonrpc: "2.0",
+      error: {
+        code: -32005,
+        message: `Too many requests: at most 300 a minute per user. Try again in ${seconds} seconds.`,
+      },
+    });
+  });
+
+  it("is shared by all tokens of one user, and not with other users", async () => {
+    const limited = await makeUser();
+    const secondToken = await issueToken(limited.user.id);
+    useUpLimit(limited.user.id);
+
+    expect((await POST(mcpRequest({ authorization: `Bearer ${secondToken}` }))).status).toBe(429);
+    const other = await makeUser();
+    const response = await POST(mcpRequest({ authorization: `Bearer ${other.token}`, body: LEGACY_INITIALIZE }));
+    expect(response.status).toBe(200);
+  });
+
+  it("still answers 401 to a bad token and 403 to a bad Origin", async () => {
+    const limited = await makeUser();
+    useUpLimit(limited.user.id);
+
+    await expect401(
+      await POST(mcpRequest({ authorization: "Bearer tg_unknown" })),
+      'Bearer realm="twiggy", error="invalid_token"',
+    );
+    const evil = await POST(
+      mcpRequest({ authorization: `Bearer ${limited.token}`, origin: "https://evil.example" }),
+    );
+    expect(evil.status).toBe(403);
+  });
+
+  it("makes the official client reject instead of hanging", async () => {
+    const limited = await makeUser();
+    useUpLimit(limited.user.id);
+    const client = new Client({ name: "twiggy-test", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(URL_MCP), {
+      authProvider: { token: async () => limited.token },
+      fetch: (url, init) => POST(new Request(url, init)),
+    });
+    await expect(client.connect(transport)).rejects.toThrow();
+    await client.close();
   });
 });
 

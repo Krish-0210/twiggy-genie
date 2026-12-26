@@ -6,12 +6,19 @@ import { GET as getProfileRoute } from "@/app/api/profile/route";
 import { getDb } from "@/server/db";
 import { accessTokens, users } from "@/server/db/schema";
 import { CITY_CENTRES } from "@/server/domain/cities";
+import { EVAL_TOKENS_PER_MINUTE, evalTokenLimiter } from "@/server/lib/rate-limit";
 import { countUsers, expectNoSecrets, jsonRequest } from "./helpers";
 
 const VALID = { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 };
 
-function evalToken(body: unknown) {
-  return evalTokenRoute(jsonRequest("/api/eval/token", { body }));
+function evalToken(body: unknown, clientIp?: string) {
+  const headers: Record<string, string> = clientIp ? { "x-forwarded-for": clientIp } : {};
+  return evalTokenRoute(jsonRequest("/api/eval/token", { body, headers }));
+}
+
+// Fills the limiter directly, so that no test has to make that many database users.
+function useUpLimit(clientIp: string, hits = EVAL_TOKENS_PER_MINUTE) {
+  for (let i = 0; i < hits; i++) evalTokenLimiter.hit(clientIp);
 }
 
 async function profileFor(token: string) {
@@ -95,7 +102,33 @@ describe("POST /api/eval/token", () => {
     expect(await countUsers()).toBe(before);
   });
 
-  it("has no rate limit: 25 calls in a row all succeed with distinct tokens", async () => {
+  it("answers 429 with Retry-After after 1000 calls from one address, and creates no user", async () => {
+    useUpLimit("203.0.113.1", EVAL_TOKENS_PER_MINUTE - 1);
+    expect((await evalToken(VALID, "203.0.113.1")).status).toBe(200);
+    const before = await countUsers();
+
+    const response = await evalToken(VALID, "203.0.113.1");
+    expect(response.status).toBe(429);
+    const seconds = Number(response.headers.get("retry-after"));
+    expect(seconds).toBeGreaterThanOrEqual(1);
+    expect(seconds).toBeLessThanOrEqual(60);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "RATE_LIMITED",
+        message: `Too many test tokens: at most 1000 a minute per address. Try again in ${seconds} seconds.`,
+      },
+    });
+    expect(await countUsers()).toBe(before);
+  });
+
+  it("limits each address on its own, and never a call without an address", async () => {
+    useUpLimit("203.0.113.2");
+    expect((await evalToken(VALID, "203.0.113.2")).status).toBe(429);
+    expect((await evalToken(VALID, "203.0.113.3")).status).toBe(200);
+    expect((await evalToken(VALID)).status).toBe(200);
+  });
+
+  it("25 calls in a row without an address all succeed with distinct tokens", async () => {
     const tokens = new Set<string>();
     for (let i = 0; i < 25; i++) {
       const response = await evalToken(VALID);

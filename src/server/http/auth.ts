@@ -39,8 +39,9 @@ export async function getOptionalUser(request: NextRequest): Promise<User | null
   return user;
 }
 
-// First address in X-Forwarded-For (set by the proxy in front of the app), or null.
-// Only used as part of the log in limiter key.
+// First address in X-Forwarded-For, or null. The proxy in front of the app overwrites the header;
+// without a proxy, Next fills it from the connection. Used only for rate limit keys (log in and
+// eval tokens).
 export function getClientIp(request: NextRequest): string | null {
   const forwarded = request.headers.get("x-forwarded-for");
   const first = forwarded?.split(",")[0]?.trim();

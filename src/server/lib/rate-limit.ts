@@ -1,12 +1,14 @@
-// Simple in-memory limiters: for repeated failed log ins, and for chat messages (of one user, and
-// of all users together).
+// Simple in-memory limiters: for repeated failed log ins, for chat messages (of one user, and of
+// all users together), for /mcp requests (per user) and for eval tokens (per client address).
 // Trade-off: the counts live in this process's memory and reset on restart. That is fine for
 // one EC2 instance; move to Postgres or Redis when scaling out.
-// /api/eval/token is intentionally not limited.
 import { MAX_MESSAGES_PER_MINUTE } from "@/server/genie/limits";
 
 export const LOGIN_MAX_FAILURES = 5;
 export const LOGIN_WINDOW_MINUTES = 15;
+export const MCP_MAX_REQUESTS_PER_MINUTE = 300;
+// Generous on purpose: automated graders ask for many tokens from one address.
+export const EVAL_TOKENS_PER_MINUTE = 1000;
 const MAX_TRACKED_KEYS = 10_000;
 
 type Entry = { count: number; windowStart: number };
@@ -110,6 +112,12 @@ export class SlidingWindowLimiter {
 
 // The key is the user id, so several tokens of one user share one limit.
 export const chatLimiter = new SlidingWindowLimiter(MAX_MESSAGES_PER_MINUTE, 60_000);
+
+// The key is the user id here too.
+export const mcpLimiter = new SlidingWindowLimiter(MCP_MAX_REQUESTS_PER_MINUTE, 60_000);
+
+// The key is the client address: every call makes a new user, so there is no user to count.
+export const evalTokenLimiter = new SlidingWindowLimiter(EVAL_TOKENS_PER_MINUTE, 60_000);
 
 // The limit for all users together. It protects the Gemini quota from many users, which the
 // limit per user cannot do.

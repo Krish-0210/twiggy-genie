@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { FailureLimiter, loginLimiterKey, SlidingWindowLimiter } from "@/server/lib/rate-limit";
+import {
+  EVAL_TOKENS_PER_MINUTE,
+  FailureLimiter,
+  loginLimiterKey,
+  MCP_MAX_REQUESTS_PER_MINUTE,
+  SlidingWindowLimiter,
+} from "@/server/lib/rate-limit";
 
 const WINDOW_MS = 15 * 60_000;
 
@@ -95,5 +101,20 @@ describe("SlidingWindowLimiter", () => {
     expect(limiter.hit("b")).toBeGreaterThan(0);
     expect(limiter.hit("c")).toBeGreaterThan(0);
     expect(limiter.hit("a")).toBe(0); // was forgotten
+  });
+});
+
+describe("the limits on /mcp and on eval tokens", () => {
+  test.each([
+    ["/mcp", MCP_MAX_REQUESTS_PER_MINUTE, 300],
+    ["eval tokens", EVAL_TOKENS_PER_MINUTE, 1000],
+  ])("%s: requests up to the limit pass, the next one does not, and it works again after the window", (_name, max, expected) => {
+    expect(max).toBe(expected);
+    let t = 0;
+    const limiter = new SlidingWindowLimiter(max, 60_000, () => t);
+    for (let i = 0; i < expected; i++) expect(limiter.hit("a")).toBe(0);
+    expect(limiter.hit("a")).toBe(60);
+    t = 60_000;
+    expect(limiter.hit("a")).toBe(0);
   });
 });

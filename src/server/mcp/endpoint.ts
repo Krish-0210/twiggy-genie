@@ -1,4 +1,4 @@
-// The /mcp endpoint: Origin check, bearer auth, then the SDK's stateless handler.
+// The /mcp endpoint: Origin check, bearer auth, rate limit, then the SDK's stateless handler.
 // The SDK handler does no auth, Origin or Host checks of its own, so they run here first.
 // No Next.js imports: it takes a Web Request and returns a Web Response.
 import {
@@ -10,6 +10,7 @@ import {
 import type { User } from "@/server/db/schema";
 import { getEnv } from "@/server/env";
 import { parseBearerHeader } from "@/server/lib/bearer";
+import { MCP_MAX_REQUESTS_PER_MINUTE, mcpLimiter } from "@/server/lib/rate-limit";
 import { createTwiggyMcpServer } from "@/server/mcp/server";
 import { getUserByToken } from "@/server/services/auth";
 
@@ -54,7 +55,12 @@ export async function handleMcpHttpRequest(request: Request): Promise<Response> 
   }
   if (!user) return unauthorizedResponse("invalid_token");
 
-  // 4. MCP. The user travels to the per-request server factory inside authInfo, so every
+  // 4. Rate limit, per user, so all tokens of one user share it. It comes after the checks
+  //    above, so a refused Origin or token is never counted.
+  const retryAfterSeconds = mcpLimiter.hit(user.id);
+  if (retryAfterSeconds > 0) return rateLimitedResponse(retryAfterSeconds);
+
+  // 5. MCP. The user travels to the per-request server factory inside authInfo, so every
   //    tool acts for the token's user and no tool has a user argument.
   const authInfo: AuthInfo = { token, clientId: user.id, scopes: [], extra: { user } };
   return getMcpHandler().fetch(request, { authInfo });
@@ -73,6 +79,11 @@ function unauthorizedResponse(kind: "missing" | "invalid_token"): Response {
   const challenge = kind === "missing" ? 'Bearer realm="twiggy"' : 'Bearer realm="twiggy", error="invalid_token"';
   const message = kind === "missing" ? MISSING_TOKEN_MESSAGE : INVALID_TOKEN_MESSAGE;
   return jsonRpcErrorResponse(401, -32001, message, { "WWW-Authenticate": challenge });
+}
+
+function rateLimitedResponse(retryAfterSeconds: number): Response {
+  const message = `Too many requests: at most ${MCP_MAX_REQUESTS_PER_MINUTE} a minute per user. Try again in ${retryAfterSeconds} seconds.`;
+  return jsonRpcErrorResponse(429, -32005, message, { "Retry-After": String(retryAfterSeconds) });
 }
 
 function internalErrorResponse(): Response {
