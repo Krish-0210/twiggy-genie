@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { getEnv } from "@/server/env";
+import { poolConfig } from "./connection";
 import * as schema from "./schema";
 
 export type Db = ReturnType<typeof createDb>["db"];
@@ -9,9 +10,18 @@ export type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 // Functions that may run inside a transaction take one of these, defaulting to getDb().
 export type DbOrTransaction = Db | DbTransaction;
 
-// Scripts and test setup use this to open their own connection.
-export function createDb(connectionString: string) {
-  const pool = new Pool({ connectionString });
+// Scripts and test setup use this to open their own connection. Every connection is made here, so
+// all of them verify the server's certificate when DATABASE_CA_FILE is set.
+export function createDb(
+  connectionString: string,
+  caFile: string | undefined = process.env.DATABASE_CA_FILE?.trim() || undefined,
+) {
+  const pool = new Pool(poolConfig(connectionString, caFile));
+  // Without a listener, an idle connection that breaks (a database restart) would crash the
+  // process. The pool opens a new one by itself. The message may hold details, so it is not logged.
+  pool.on("error", (error: Error & { code?: string }) => {
+    console.error(`Database connection lost: ${error.name} ${error.code ?? "(no code)"}`);
+  });
   const db = drizzle(pool, { schema });
   return { db, pool };
 }

@@ -28,7 +28,8 @@ const countWithDefault = (value: number) =>
   );
 
 const envSchema = z.object({
-  DATABASE_URL: z.string().url(),
+  // poolConfig() in db/connection.ts checks the parts of the URL.
+  DATABASE_URL: z.string("is missing").regex(/\S/, { error: "is missing", abort: true }).url(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   // Demo speed-up for the order status simulator. It divides every stage time: 60 makes a
   // 40-minute ETA deliver in 40 seconds. A whole number keeps the stage comparison exact.
@@ -64,6 +65,14 @@ const envSchema = z.object({
 });
 
 export type Env = z.infer<typeof envSchema>;
+
+// Every problem with the variable's name. The reasons are zod's or our own texts, and none of
+// them contains the value.
+export function findEnvProblems(env: Record<string, string | undefined>): { variable: string; reason: string }[] {
+  const result = envSchema.safeParse(env);
+  if (result.success) return [];
+  return result.error.issues.map((issue) => ({ variable: String(issue.path[0]), reason: `is not valid: ${issue.message}` }));
+}
 
 // Called lazily (never at module top level) so `next build` works without a .env file.
 export function getEnv(): Env {
