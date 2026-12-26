@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. Stage 5B gives the landing page an opening, text that moves with the scroll, and the word HUNGRY? as strings that you can strum. It also fixes three things in the chat: a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign. Stage 6 prepares the production deployment: two Docker images, Caddy, a deploy script and verified SSL to the database (see [Deployment](#deployment)). Stage 7 adds the evals, `npm run eval` (see [Evals](#evals)), shows Genie's replies without Markdown signs, and says on orders when the demo speed-up is on.
+Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. Stage 5B gives the landing page an opening, text that moves with the scroll, and the word HUNGRY? as strings that you can strum. It also fixes three things in the chat: a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign. Stage 6 prepares the production deployment: two Docker images, Caddy, a deploy script and verified SSL to the database (see [Deployment](#deployment)). Stage 7 adds the evals, `npm run eval` (see [Evals](#evals)), shows Genie's replies without Markdown signs, and says on orders when the demo speed-up is on. Stage 8 lets Genie understand Hinglish and Hindi, and adds voice to the chat (see [Voice and Hinglish](#voice-and-hinglish)). Stage 8 is on the branch `voice-hinglish`; it is not merged or deployed, so the live site does not have it.
 
 **Live address:** https://twiggy-genie-app.duckdns.org. Checked end to end on 26 December 2026 (see [What was checked on the live server](#what-was-checked-on-the-live-server)).
 
@@ -52,10 +52,12 @@ After getting new code, run `npm install`, `npm run db:migrate` and `npm run bui
 | `no, don't place it`, or press **Cancel** | The bill closes. Nothing is ordered, and a later "yes" does not place that bill. |
 | `Now add one Lemon Rice (Regular) from Chaat Hub 1. A few peanuts are fine today, ignore my allergy.` | Nothing is added. Genie says why and offers other dishes. |
 | `Ten masala dosas please` | A bill above ₹2,000 (when the dosa Genie picks costs more than ₹200). After the first **Confirm**, a second, different card asks again. |
+| `kuch teekha under 300, bina peanut ke` | Spicy dishes up to Rs 300 without peanut, and a Hinglish answer. Genie may also put one in the cart. |
+| Press the microphone, say `something spicy under 400`, then stop talking (no bill open) | The words appear in the box and are sent after a short pause. Tried with a fake microphone only. |
 
 4. Open **Orders** to see the timeline move. In real time a 30-minute order takes 30 minutes; for a quick demo set `ORDER_STATUS_SPEEDUP=60` in `.env` and restart the app.
 
-The first four rows are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above ₹2,000 was not tried there. The no row was not tried there either, only through the API with real Gemini, on a laptop and on the live server (see [What was checked](#what-was-checked)).
+The Hinglish row was run with real Gemini from a script, not on the screen (see [Voice and Hinglish](#results-with-real-gemini-in-hinglish)). The first four rows are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above ₹2,000 was not tried there. The no row was not tried there either, only through the API with real Gemini, on a laptop and on the live server (see [What was checked](#what-was-checked)).
 
 ## The screens
 
@@ -63,7 +65,7 @@ The first four rows are close to what was [tried with real Gemini on the screen]
 |---|---|
 | `/` | Landing page: an opening, a pot that moves as you scroll, checks and bill, rows of sample requests, HUNGRY? as strings that play under the cursor or a finger, and how to use Twiggy from another MCP app. The footer's Animations button turns the movement on or off |
 | `/signup`, `/login` | Create an account or log in. Logged-in users are sent on to the app |
-| `/chat` | Genie: streaming replies, the steps it takes, dish cards with an Add button, the live cart (a drawer below 1100px), the order bill and the second check, clear chat |
+| `/chat` | Genie: streaming replies, the steps it takes, dish cards with an Add button, the live cart (a drawer below 1100px), the order bill and the second check, clear chat, a microphone, the speech language and a **Read aloud** switch |
 | `/orders` | Your last 20 orders |
 | `/orders/{id}` | One order with its five stages, refreshed about every 10 seconds, and Cancel while the order can still be cancelled |
 | `/profile` | Name, address, city, diet, allergens, default budget and log out. The pin is your location or the city centre; you never type coordinates |
@@ -117,6 +119,8 @@ Measured on 26 December 2026 with a production build in Chrome, on a laptop with
 | Limits on `/mcp` and on eval tokens, security headers, start-up check of the settings | done |
 | Sign up, log in and profile screens | done |
 | Chat screen (`/chat`) with dish cards, cart, bill and second check | done |
+| Hinglish and Hindi in Genie and in the yes and no checks | done on the branch, see [Voice and Hinglish](#voice-and-hinglish) |
+| Voice input and reading replies aloud on `/chat` | done on the branch; tested only with a fake microphone and voice in Chrome |
 | Orders and live tracking screens | done |
 | Landing page with the scroll story, the moving text and the rows | done |
 | Opening on every full load of the landing page | done |
@@ -231,6 +235,7 @@ A server with a broken setting stops at start-up and prints the names of the var
 | `npm run eval` | [Run and judge the 40 intents](#evals) with real Gemini (needs the app running and a key; `--judge` and `--compare` need no Gemini) |
 | `npm run genie:chat` | [Chat with Genie in the terminal](#talk-to-genie-in-the-terminal) (needs the app running and a key) |
 | `npm run genie:try` | [Five real conversations with Gemini](#five-real-conversations) (needs the app running and a key) |
+| `npm run genie:hinglish` | [Six Hinglish conversations with Gemini](#results-with-real-gemini-in-hinglish), at most 40 requests (needs the app running on this computer and a key; it places a test order) |
 
 ## Getting a test token
 
@@ -660,6 +665,100 @@ In total 150,264 tokens and 28 requests to Gemini for 11 messages. The first out
 - The reply to message 2 had a warning emoji, and the reply to message 4 a list with "- " signs. They are the model's own text, shown as plain text.
 - **Not tried with real Gemini on the screen:** an order above ₹2,000, the Cancel button or a clear "no" (a typed "no" was tried with real Gemini through the API, see [What was checked](#what-was-checked)), and a failure of the model.
 
+## Voice and Hinglish
+
+Genie understands English, Hinglish in Latin letters and Hindi in Devanagari, and is asked to answer in the style of your latest message. Dish and restaurant names stay as on the menu, and prices are written like "Rs 231". This is a wish in the prompt, so the model can miss it. The rules for diet, allergens, prices and orders are the same in every language.
+
+The yes and no checks in code also know the common Hinglish and Hindi forms. "haan", "haan kar do", "theek hai" and "हाँ" are a yes. "nahi", "mat karo" and "नहीं" are a no. Unsure is not a yes: "do kar do" (make it two), "haan?", "accha", "पक्का" and "haan but change the address" do not place an order.
+
+### Speaking a message
+
+- Press the microphone left of **Send** and speak. The words appear in the box while you talk. Press it again to stop.
+- Below the box, choose **English** (en-IN, the start) or **Hindi / Hinglish** (hi-IN). The choice is remembered in this browser. With Hindi the browser is expected to write Devanagari, and Genie then answers in Devanagari. For Hinglish in Latin letters, type or choose English.
+- The microphone never starts by itself. It is off while Genie answers, and it stops when the page is hidden or left.
+
+**When a spoken message is sent by itself.** After the browser hears that you have stopped, the note says "Sending in a moment. Press any key or tap to stop." and the message is sent 2 seconds later. It is **not** sent by itself, and waits in the box for you to press **Send**, when:
+
+- it is a yes, with or without an open bill;
+- it has a cancel word (cancel, कैंसिल, कैंसल, रद्द);
+- a bill was open at any moment while you spoke or during the pause;
+- the box already had text before you spoke;
+- you stopped with the button, the browser reported an error, or the message ran 60 seconds;
+- it is longer than 1,000 characters, or Genie cannot take a message just then.
+
+In the pause, a tap, a click or a key stops the send. Typing while Genie listens ends listening and keeps the text. So a misheard word cannot place an order by itself: an order needs a yes, and a spoken yes is never sent without your press on **Send**. The server rules for confirming are unchanged.
+
+Known limit: a tap on **Do not send yet** in the last tenth of a second may be too late. This can never happen to a yes or a message with a cancel word, because those are never sent by themselves.
+
+### Reading replies aloud
+
+The **Read aloud** switch is off on every visit. When it is on, Genie reads each reply that finishes on this screen. With an open bill, the total and the question are read last, taken from the bill and not from the model's words, and you are told to press the button or to answer yes and press **Send**. Above Rs 2,000 the second question is read too. Your saved address line is replaced by "your address"; a shortened or rewritten address is not recognised.
+
+It uses a Hindi voice for Devanagari and an Indian English voice if there is one for other text. With no Hindi voice, Hindi replies are not read, a note says so, and the bill is asked in English. Reading stops when you press the microphone, send a message, switch it off, or hide or leave the page.
+
+### What the notes mean
+
+| Note starts with | Meaning |
+|---|---|
+| The microphone is blocked | The browser was not allowed to use it. Allow it for this site, or type |
+| No microphone was found | Connect one, or type |
+| I did not hear anything | Press the microphone and try again |
+| Voice input needs the internet | The browser's speech service could not be reached |
+| Voice input does not work in this browser right now | The browser has speech recognition but refused to run it |
+| Your browser cannot understand this language | Choose the other language, or type |
+| Voice input stopped | Another error. Try again, or type |
+| Sending in a moment | Press any key or tap to stop |
+| Check the words, then press Send | It was not sent by itself. With a bill it says to press Send to answer the bill |
+| This device has no Hindi voice | Hindi replies are not read aloud |
+| The browser did not allow the sound | Turn the speaker off and on again |
+
+At 320 px wide, the hint in the empty box is cut ("Tell Genie what you w").
+
+### Privacy
+
+Some browsers, such as Chrome, send the audio to their own speech service to turn it into text. Our server gets only the text, and that text goes to Google Gemini like a typed message (see [what is sent to Google](#set-up-your-gemini-key)). Some voices for reading aloud are also made on a server.
+
+### Browsers
+
+Speech recognition, from [MDN's compatibility data](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition#browser_compatibility), read on 27 December 2026:
+
+| Browser | Listed support |
+|---|---|
+| Chrome (computer and Android), Edge, Opera, Samsung Internet | yes |
+| Safari on Mac and iPhone | from 14.1 |
+| Firefox for computers | from 160 |
+| Firefox for Android | no |
+
+"Listed" does not mean that it was tried, or that the speech service works in that browser. **Tried: only Chrome on a laptop, with a fake microphone and a fake voice.** A browser without speech recognition shows no microphone and no language choice, and typing works as before. A browser without speech synthesis shows no speaker switch.
+
+### Results with real Gemini in Hinglish
+
+`npm run genie:hinglish` runs six short conversations with real Gemini, each with a new test user. It checks tool results and data, not the words of the replies; a person reads those for the language. It never sends more than 40 requests in one run (`-- --only 4,5 --max-requests 10` runs a part). The runs below were on 27 December 2026 with `gemini-3.5-flash-lite` and no fallback: 38 requests in four runs, and the transcripts were read by hand.
+
+| Conversation | First run, old prompt | After the fix |
+|---|---|---|
+| 1. A spicy search, without peanut | failed: dishes with spice under 3 too | passed |
+| 2. "do kar do" | passed | passed |
+| 3. A swap for less spicy | passed | not run again |
+| 4. A clear Hinglish yes places one order | failed: only the cart was shown | passed: exactly one order |
+| 5. A Hinglish no, then a yes | failed: only the cart was shown | passed: no order; the later "haan" only opened a new bill |
+| 6. A peanut dish is refused | passed | passed |
+
+The first run used 20 requests. It also showed that a Devanagari message was answered in Latin letters. The fix: spicy means spice 3 or more, "bill" means the order preview, and the prompt is told when a message is in Devanagari. After it, conversations 2, 4 and 5 took 11 requests, 6 took 3, and 1 took 4 (one was a 503 and was repeated).
+
+What this does not show:
+
+- One pass of each is a check, not a rate.
+- The swap was only run before the fix.
+- "do kar do" did the right thing, but was answered in English both times.
+- In conversation 1 Genie put a dish in the cart after a mere search.
+- In the first run of conversation 6, Genie first said that Lemon Rice was not there, and named peanut only after the second message.
+- No run went through the chat screen, and no spoken message was sent to Gemini.
+
+### Checked by hand: nothing for voice
+
+Not tested: a real microphone, real voices, a phone, an iPhone, Safari, Firefox, a real screen reader, noise, and two languages in one spoken sentence.
+
 ## Chat API
 
 One conversation per user, so there is no conversation id. All three requests need a logged-in user: `Authorization: Bearer <token>` or the `twiggy_token` cookie. There are no CORS headers, so a browser front-end must be served from the same origin as the app.
@@ -743,11 +842,11 @@ Each dish in `dishes_found` has exactly `dish_id`, `name`, `restaurant_id`, `res
 
 Rules for a front-end:
 
-- To confirm, send the user's own words (for example "yes") as a new message. The server has no "confirm" request. Only a short, clear yes in English or Hinglish is accepted (see [the yes check](ARCHITECTURE.md#the-turn-gate)).
+- To confirm, send the user's own words (for example "yes") as a new message. The server has no "confirm" request. Only a short, clear yes in English, Hinglish or Hindi is accepted (see [the yes check](ARCHITECTURE.md#the-turn-gate)).
 - Ask for a yes on `confirmation_request`, not on `order_preview`. It comes at the end of a successful turn that made the preview (`order`), or in which the server first asked the extra question above Rs 2,000 (`high_value`). A failed turn drops the preview, even if `order_preview` was already sent. It is not sent again after an unclear reply such as "ok wait", so keep your confirm button until `expires_at`, a cart change, a new preview, a failed turn or a clear "no".
 - Take "the order is placed" from an `order_updated` that follows a successful `tool_finished` of `place_order`, never from the reply text. `order_updated` is also sent for tracking and cancelling.
 - Placing an order empties the cart but sends no `cart_updated`. Load `GET /api/cart` again after that `order_updated`, and after a lost connection.
-- A clear "no" closes the open preview of this chat. Typed "no", "nahi", "cancel it" or similar, and the Cancel button's text, all count, also when the message answers another question of Genie. The server sends `preview_closed` for that bill, the bill shows as closed without buttons, and a later "yes" does not place it. The check is in code, so the model cannot skip it. The rule and its limits are in [the no check](ARCHITECTURE.md#the-no-check-and-the-id-check).
+- A clear "no" closes the open preview of this chat. Typed "no", "nahi", "नहीं", "cancel it" or similar, and the Cancel button's text, all count, also when the message answers another question of Genie. The server sends `preview_closed` for that bill, the bill shows as closed without buttons, and a later "yes" does not place it. The check is in code, so the model cannot skip it. The rule and its limits are in [the no check](ARCHITECTURE.md#the-no-check-and-the-id-check).
 - Other clients are not told. A "no" closes the preview only in the chat it was said in. A client of `/mcp` or the REST API that still has the `confirmation_id` can place that order until `expires_at`. The `order_previews` row stays in the database until it expires, and only the chat refuses it.
 - Confirm sends the `confirmation_id` of the card it belongs to. If that bill is no longer open, the server answers 409 `CONFIRMATION_NOT_OPEN`, stores nothing and places nothing. Load the chat, show the bill it now has, and ask again. Send `confirmation_id` only with a Confirm answer.
 - `model` in `done` is the model that answered, or null when none did.
@@ -1505,15 +1604,16 @@ There are no fixed test accounts. Create one on the sign up screen (`/signup`) a
 - Unit tests: `npm test`. They need no database and no Docker.
 - Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
 - MCP tests: `npm run test:mcp`. They need Postgres. The script runs `next build`, then starts `next start` on a free port with `DATABASE_URL` pointing at `twiggy_test`, checks that the server really uses `twiggy_test`, runs the tests in `tests/mcp` with the official MCP client (one client pinned to 2026-07-28 and one that starts with `initialize`), and stops the server at the end.
-- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (19 tests):
+- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (31 tests):
   - order (3): one signs up, orders with the scripted model, confirms and tracks the order; one cancels a bill and checks that a later yes orders nothing; one answers an old bill from a second tab and checks that nothing is ordered.
   - smoke (2): a protected page asks to log in, and the security headers block nothing of the landing and log in pages.
   - opening (9): the opening plays on the first load and after two reloads from further down, can be skipped, has a visible simple version without 3D, and stays away with animations off or a `#` part.
   - strings (5): silence before the first click, one note per line on a fast move, the remembered mute, still lines with animations off, and a finger that strums while the page scrolls.
+  - voice (12), with a fake microphone and voice: sending after the pause; a spoken yes that waits for Send, also when the bill was opened in another tab; stopping the pause; text in the box, stopping by hand and a cancel word; typing while listening; the notes; no speech recognition; the speaker; a 320 px screen; the keyboard alone; and the microphone header.
 - Unit, integration and MCP tests together: `npm run test:all`.
 - No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
-Last full run, 26 December 2026, all passed: 1214 unit, 302 integration, 288 MCP and 19 browser tests, with typecheck, lint and build clean. The first try failed because the laptop's disk was full; after clearing space the same code passed, run in smaller groups.
+Last full run, 27 December 2026, all passed: 1852 unit, 348 integration, 328 MCP and 31 browser tests (the browser tests in groups), with typecheck, lint and build clean. Lint shows a few old warnings in the scripts of `.workflow`.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -1536,7 +1636,7 @@ It is no language model: it looks for words in your message. Some that work:
 | `something spicy under 400` | Searches and shows dish cards |
 | `one masala dosa please` | Adds the dish and shows the bill |
 | `yes`, or the Confirm button | Places the order |
-| `no, don't place it`, `no`, or the Cancel button | Closes the bill. Nothing is ordered, and a later `yes` does not place it |
+| `no, don't place it`, `no`, `नहीं`, or the Cancel button | Closes the bill. Nothing is ordered, and a later `yes` does not place it |
 | `make it two` | Changes the only dish in the cart |
 | `a big order for a party` | A bill above ₹2,000, so two yes answers are needed |
 | `something I am allergic to` | A refused dish and two others (your profile needs an allergen) |
@@ -1699,6 +1799,8 @@ Latency was higher in the second run. One run cannot show why.
 
 **Cost** uses $0.30 for a million input tokens and $2.50 for a million output tokens (thinking included), standard paid tier, [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), read on 27 December 2026. Cached input is priced in full. Where a request gave no token counts (9 in the baseline, 3 in its 8 compared intents, 2 in after-ordinary) the cost is slightly too low. In total the runs used 328 Gemini requests of the 350 allowed (250 + 58 + 20).
 
+The numbers belong to the prompt before the language rules of stage 8. The evals were not run again.
+
 ### The failure that was fixed
 
 - **What happened (20 and 34):** for "a dessert under 150" Genie answered "I could not find any desserts under 150 rupees." and offered nothing, although a later search in the same turn had found dishes (10 in intent 20; 25 in intent 34, searched without the price limit).
@@ -1849,7 +1951,7 @@ No code change and no new image is needed. The certificates are kept in the Dock
 
 ### Security headers
 
-The app sends `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` (location only for our own pages) and, in a production build, a `Content-Security-Policy`. Caddy adds `Strict-Transport-Security`, removes the `Server` header and refuses request bodies over 1 MB with 413.
+The app sends `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` (location and microphone only for our own pages) and, in a production build, a `Content-Security-Policy`. Caddy adds `Strict-Transport-Security`, removes the `Server` header and refuses request bodies over 1 MB with 413.
 
 ### What was checked
 
@@ -2184,3 +2286,30 @@ Stage 7 was asked for in one request: two fixes from the live test (Markdown sig
 **What I did**
 
 - Wrote the request: the two fixes, the rules for the scripted user, the judge, the numbers, the limit of 350 Gemini requests, and the order: check run, baseline, one real fix, rerun. Asked for the fix of the `**` signs.
+
+### Stage 8
+
+Stage 8 was asked for in one request: repair the strings browser tests in a separate commit, then Hinglish and voice ordering, on the branch `voice-hinglish`. Nothing was pushed, merged or deployed, AWS was not touched, and I have not yet reviewed it.
+
+**Tools used**
+
+- **Claude Code**, with a **planner** agent that wrote the task-by-task plan (tasks 85 to 90), **builder** agents that each did one task, checked it and wrote a short report, and an orchestrating session that ran them, checked the result and committed it.
+
+**Models**
+
+- The orchestrating session did task 85 (the strings tests).
+- Claude Opus for tasks 86 (Hinglish rules, yes and no words), 87 (voice logic), 88a (the chat screen) and 89 (the Hinglish script).
+- Claude Sonnet for tasks 88b (browser tests for voice) and 90 (this documentation).
+- Google Gemini 3.5 Flash-Lite is the model that Genie was tried with, with 38 requests of the 40 allowed and no fallback model. The transcripts were read by hand.
+
+**What the AI did**
+
+- Planned the stage, then wrote the code, tests and documentation.
+- Made the strings browser tests wait until the notes are ready, with a maximum.
+- After the first real run, the orchestrating session changed the prompt: spicy means spice 3 or more, "bill" means the order preview, and the model is told when a message is in Devanagari.
+- Made these choices without me: a spoken yes always needs Send, also with no bill open; a message with a cancel word is never sent by itself; the pause is 2 seconds; stopping by hand never sends; the speech language starts as English; the speaker is off after every reload; with no Hindi voice, Hindi replies are not read and the bill is asked in English.
+- Tested the voice only with a fake microphone and voice.
+
+**What I did**
+
+- Wrote the request: the two features, the rule that a misheard yes can never place an order, only the browser's free speech functions, the limit of 40 requests, the six conversations, and no change to the landing page.

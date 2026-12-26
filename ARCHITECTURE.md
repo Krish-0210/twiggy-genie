@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what is built in stages 1 to 7. The [deployment](#deployment) is live and was tested from outside; what was tried is in the [README](README.md#what-was-checked-on-the-live-server).
+This describes what is built in stages 1 to 8. Stage 8 (Hinglish and voice) is on the branch `voice-hinglish` and is not deployed. The [deployment](#deployment) is live and was tested from outside; what was tried is in the [README](README.md#what-was-checked-on-the-live-server).
 
 ## Overview
 
@@ -277,7 +277,7 @@ A prompt is a request: a model can misread it, or be talked out of it by text in
 | Code | Refused when |
 |---|---|
 | `CHECK_FIRST` | An earlier change has an unknown result and the tool changes state (`add_to_cart`, `preview_order`, `place_order`, `cancel_order`). Look first with `view_cart` or `track_order` |
-| `SWAP_ADD_FIRST` | The message contains swap, replace, exchange, badal or instead of, and the model removes a dish before the server accepted one added in this turn |
+| `SWAP_ADD_FIRST` | The message contains a swap word (swap, replace, exchange, badal, badle, instead of, ki jagah, बदल, की जगह, स्वैप, रिप्लेस and similar), and the model removes a dish before the server accepted one added in this turn |
 | `PREVIEW_REQUIRED` | `place_order` with an id that is not this conversation's open preview |
 | `CONFIRM_IN_LATER_TURN` | `place_order` in the turn that made the preview |
 | `USER_YES_REQUIRED` | `place_order` when the user's message is not a clear yes |
@@ -297,7 +297,9 @@ A prompt is a request: a model can misread it, or be talked out of it by text in
 | A turn fails, or the chat is cleared | Preview dropped. An unknown result is remembered |
 | A clear no in the chat, typed or from Cancel (any message while a preview is open) | Preview closed for this chat, and `preview_closed` is sent. A later yes gets `PREVIEW_REQUIRED`. Other clients are not affected (see [the no check](#the-no-check-and-the-id-check)) |
 
-**The yes check** (`isClearYes`) is a list of what is allowed. The message must contain a yes word or phrase (yes, ok, confirm, go ahead, place it, haan, theek hai, kar do and similar), and every other word must be filler (please, now, the order, bhai, thanks and similar). A listed friendly sign next to a yes changes nothing ("yes 👍", "ok :)"), but a sign alone is not a yes. So "no 👍", "yes but make it two", "you sure", "ok wait", "what's the ETA?", a number, a question mark or any other emoji all mean "ask again". A wrong "not a yes" costs one more question; a wrong "yes" could place an order. The same check covers the first yes and the extra yes.
+**The yes check** (`isClearYes`, in `domain/answers.ts`) is a list of what is allowed. The message must contain a yes word or phrase (yes, ok, confirm, go ahead, place it, haan, theek hai, kar do and similar), and every other word must be filler (please, now, the order, bhai, thanks and similar). A listed friendly sign next to a yes changes nothing ("yes 👍", "ok :)"), but a sign alone is not a yes. So "no 👍", "yes but make it two", "you sure", "ok wait", "what's the ETA?", a number, a question mark or any other emoji all mean "ask again". A wrong "not a yes" costs one more question; a wrong "yes" could place an order. The same check covers the first yes and the extra yes.
+
+**Hinglish and Hindi.** The lists hold Latin and Devanagari forms, also English words as a Hindi recogniser writes them (यस, ओके, कन्फर्म, नो, कैंसिल). It stays a word list for yes: "do kar do", "अच्छा", "ठीक", "पक्का" and "हा" are not on it (the older Latin "pakka" still is). Before matching, Devanagari is normalised (NFC), invisible joiners after a Devanagari letter are removed, and the danda (।) counts as a full stop. Only Devanagari is changed, so no verdict on other text changes through this. `\b` does not know Devanagari, so the rules use spaces as borders. `answers.ts` imports nothing, so the server (`gate.ts`) and the browser use the same functions.
 
 ### The no check and the id check
 
@@ -310,7 +312,7 @@ A Confirm button sends the `confirmation_id` of the bill on its card. A typed me
 
 Both stores run the same test suite (`tests/genie/store-behaviour.ts`).
 
-**The no check** (`isClearNo` in `gate.ts`) runs on every message while a preview is open. A clear no closes the preview before the model runs, and the closed gate is saved with the new turn. The server then sends `preview_closed` for that id, right after `turn_started`, and the screen shows that bill as closed, without buttons. The check is a list of what is allowed: a no word or phrase (no, nope, nahi, mat karo, rehne do, cancel, don't place it and similar), with only filler words around it. "ok" and "theek hai" may stand next to a no ("ok cancel"). A yes word in the same message makes it false ("no, order it"), and so does any other word ("no peanuts", "no, make it two", "no?"). "Don't cancel" is not a no.
+**The no check** (`isClearNo`, also in `domain/answers.ts`) runs on every message while a preview is open. A clear no closes the preview before the model runs, and the closed gate is saved with the new turn. The server then sends `preview_closed` for that id, right after `turn_started`, and the screen shows that bill as closed, without buttons. The check is a list of what is allowed: a no word or phrase (no, nope, nahi, mat karo, rehne do, cancel, don't place it and similar), with only filler words around it. "ok" and "theek hai" may stand next to a no ("ok cancel"). A yes word in the same message makes it false ("no, order it"), and so does any other word ("no peanuts", "no, make it two", "no?"). "Don't cancel" is not a no, and neither is "cancel mat karo" or "कैंसिल मत करो".
 
 The no check is wider than the yes check on purpose. A wrong no costs one new preview and never an order. A wrong "not a no" leaves the preview open, and a later yes could place it. A no also counts when it answers another question of Genie, because it is about the bill that is open, not about the reply.
 
@@ -338,6 +340,8 @@ It cannot make sure that:
 These rules protect the chat only. A client that connects to `/mcp` itself has its own model and no turn gate.
 
 The automated tests use a scripted model. They show what the code does when a model misbehaves in the ways scripted, **not how Gemini behaves**. Five conversations with real Gemini passed, once before and once after the changes in [the fallback model](#the-fallback-model). That is a small sample, not a proof. The no check was run once with real Gemini in the deployment check of stage 6. The id check has only been tried by the scripted model.
+
+**The language.** The prompt asks Genie to answer in the style of the latest message (English, Hinglish or Devanagari), to keep dish names and "Rs 231" as in the tool results, and to search with English menu words. The state given to the model says when the message has Devanagari letters, because the model did not always notice. This is only a request to the model.
 
 ### No repeated orders
 
@@ -378,7 +382,7 @@ After that, `gemini-3.5-flash-lite` answered 11 of 11 messages in 2 to 16 second
 
 ## Front-end
 
-The screens are part of the same Next.js app and work on the real backend. No ordering rule is in the browser: the screens send requests and show what the server answers.
+The screens are part of the same Next.js app and work on the real backend. The browser decides nothing about an order: the screens send requests and show what the server answers. It runs the yes check only to decide that a spoken message must not be sent by itself (see [Voice](#voice)).
 
 ### Folders
 
@@ -401,10 +405,33 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 
 - **One reducer for live and saved turns.** `applyEvent` (`turns.ts`) builds a turn from the events, live from the stream and again from `GET /api/chat`. A refreshed chat cannot look different from a live one.
 - **The confirmation card is one pure function.** `confirmationCard(turns, now)` (`confirmation.ts`) goes through all turns in order and says which card to show and whether it may still offer Confirm. It follows the turn gate, and when it is not sure it takes the buttons away. The table of what keeps and drops the card is in the [README](README.md#chat-api). An order counts as placed only from the `order_updated` that follows a successful `place_order`.
-- **Sending rules** (`send.ts`, no React). One message is one POST. A broken stream, a network error or 90 seconds of silence means "unclear": the screen only looks with `GET` every 2 seconds until the reply is finished, and never sends the message again by itself. "Send again" is a button and reuses the `message_id`. A busy chat or a rate limit keeps the text in the box. No effect ever sends.
-- **Confirm is bound to the bill.** Both Confirm buttons send the `confirmation_id` of the card they show. Cancel and typed text send none. A card closes on `preview_closed` with its id: it stays in the chat as a closed bill ("You said no, so this was not placed.") without buttons, also after a reload. On `CONFIRMATION_NOT_OPEN` the screen loads the chat again and shows the bill it now has, and never sends again by itself.
+- **Sending rules** (`send.ts`, no React). One message is one POST. A broken stream, a network error or 90 seconds of silence means "unclear": the screen only looks with `GET` every 2 seconds until the reply is finished, and never sends the message again by itself. "Send again" is a button and reuses the `message_id`. A busy chat or a rate limit keeps the text in the box. No effect ever sends. The one send without a press is a spoken message after its pause (see [Voice](#voice)).
+- **Confirm is bound to the bill.** Both Confirm buttons send the `confirmation_id` of the card they show. Cancel, typed text and spoken messages send none. A card closes on `preview_closed` with its id: it stays in the chat as a closed bill ("You said no, so this was not placed.") without buttons, also after a reload. On `CONFIRMATION_NOT_OPEN` the screen loads the chat again and shows the bill it now has, and never sends again by itself.
 - **The cart** is loaded again after a placed order and after a lost connection, because no event tells about those changes.
 - **Dish cards** come from the `dishes_found` event: what the tool found, not always what Genie names in its reply.
+
+### Voice
+
+The browser's own speech recognition and speech synthesis are used, with no key and no service of ours. The logic is in `src/client/voice` without React or `window` (`listener.ts`, `auto-send.ts`, `speaker.ts`, `spoken.ts`), with the recogniser, voices and timers passed in, so unit tests run it. `use-voice.ts` connects it to the screen. The page header allows the microphone for our own pages only (`microphone=(self)`).
+
+```
+microphone --> browser recogniser --> words in the box --> may it go by itself? (auto-send.ts)
+                                                              |                    |
+                                                             yes                   no
+                                                              |                    |
+                                                    2 s pause, asked again    the user presses Send
+                                                              |
+                                                             send
+```
+
+**A misheard word cannot place an order.** Genie sends `place_order` only when the text of that turn passes `isClearYes`. The browser never sends by itself a spoken text that passes the same function. So an automatic send cannot place an order, also when another tab opened a bill that this screen does not know. The string that is checked is the string that is sent.
+
+- **Why the pause is not the only protection.** The pause and the bill rule only help the user stop a message. The yes rule holds without them, and the server's checks stay as they were.
+- **Checked twice.** The rule is asked when listening ends and again after the pause, because a bill can open or a message can go out in between. A session that saw an open bill at any moment never sends by itself, also after the bill expired.
+- **Also never sent:** a text with a cancel word (`cancel_order` has no rule in code), a box that had text before, a session stopped by hand, ended by an error or by the 60 second limit, and a text over 1,000 characters.
+- **One session at a time.** Events of any session other than the current one are ignored, so a late event changes nothing. If the browser does not end within 3 seconds after stop, the session is aborted.
+- **What stops what.** Any tap, click or key in the pause stops the send. Typing or choosing another language ends listening. A send ends listening and reading. Pressing the microphone stops the reading first, so Genie is not heard. A hidden or left page stops both. Nothing is announced to a screen reader when listening starts, because the microphone would hear it.
+- **Order of reading.** First the reply (Markdown signs, emoji and the saved address line taken out, rupees as words), then the bill's question, built from the bill's data, so the last thing heard is the total. Only replies that finished on this screen are read. Texts are cut into short pieces, because Chrome stops a long one.
 
 ### Orders
 
@@ -468,6 +495,13 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 
 ## Front-end limits
 
+- Voice was tested only with a fake recogniser and a fake voice in Chrome, not with a real microphone or voice, a phone, Safari or Firefox.
+- An old tab after a release can have an older word list than the server. The bill rule and the server's checks still apply, but the promise about automatic sends is then not exact.
+- `cancel_order` has no rule in code. A spoken cancel is not sent by itself, but that is a word list in the browser.
+- The user can still press Send on a misheard yes.
+- Hinglish spoken with the English choice may be written badly by the browser.
+- A tap on "Do not send yet" in the last tenth of a second may be too late. It is never a yes or a cancel word.
+- At 320 px the hint in the empty box is cut.
 - Tested in Chrome only. Firefox, Safari, a real phone and a real screen reader were not tried. Over plain http on localhost, Safari may refuse the `secure` login cookie.
 - A clear "no" closes the preview only in the chat it was said in. Other clients of `/mcp` and the REST API are not told, and the preview row stays until it expires (see [the no check](#the-no-check-and-the-id-check)).
 - The extra question above Rs 2,000 has no id of its own. With the same bill open in two tabs, Confirm in the first tab and then Confirm on the old card in the second count as the two yes answers. The bill and its total are the same in both.
