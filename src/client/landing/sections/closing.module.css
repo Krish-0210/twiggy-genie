@@ -15,6 +15,11 @@
   }
 }
 
+/* The place for the hint below the word. */
+.word {
+  position: relative;
+}
+
 .closingText {
   display: grid;
   gap: var(--space-5);

@@ -1,15 +1,18 @@
 "use client";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useMotion } from "../motion";
+import { followHand, type Hand } from "./hand";
 import { LINE_COUNT, paintLetters, type Box, type Letters } from "./letter-lines";
-import { crossings, strength, swing, SWING_SECONDS, type Point } from "./string-motion";
+import { along, lineAt, strength, strum, swing, SWING_SECONDS, touchLines, type Held, type Point, type TouchLine } from "./string-motion";
 import styles from "./strings.module.css";
 
 const DRAW = { first: 0.45, each: 0.6, between: 0.045 }; // seconds: the lines draw in one after the other
 const MAX_RATIO = 2;
+const TOUCH_MARGIN = 6; // CSS px: a line can be touched this far beside a letter
+const TAP_SPEED = 0.4; // a tap counts as a slow move
 
-/** A string was crossed: which one (0 is the top), where along it (0..1) and how fast (CSS px per ms). */
-export type OnPluck = (line: number, x: number, speed: number) => void;
+/** A line was touched: which one (0 is the top) and how fast the hand was (CSS px per ms). */
+export type OnPluck = (line: number, speed: number) => void;
 
 type Pluck = { at: number; x: number; force: number };
 
@@ -23,7 +26,7 @@ export function Strings({ word, onPluck }: { word: string; onPluck?: OnPluck }) 
   const screen = useRef<HTMLCanvasElement>(null);
   const drawnSince = useRef<number | null>(null); // when the word was first seen
   const motion = useMotion();
-  const plucked = useEffectEvent((line: number, x: number, speed: number) => onPluck?.(line, x, speed));
+  const plucked = useEffectEvent((line: number, speed: number) => onPluck?.(line, speed));
 
   useEffect(() => {
     const host = root.current!;
@@ -35,10 +38,21 @@ export function Strings({ word, onPluck }: { word: string; onPluck?: OnPluck }) 
     const plucks = new Map<number, Pluck>();
     let letters: Letters | null = null;
     let box: Box;
+    let touchable: TouchLine[] = [];
+    let held: Held = null;
     let ratio = 1;
     let seen = false; // on the screen right now
     let frame = 0;
     let gone = false;
+
+    /** How much of a line is drawn from its left end, 0..1. They draw in once, one after the other. */
+    function drawnPart(index: number, now: number): number {
+      if (still) return 1;
+      if (drawnSince.current === null) return 0;
+      const age = (now - drawnSince.current) / 1000 - index * DRAW.between;
+      const time = age / (index ? DRAW.each : DRAW.first);
+      return 1 - (1 - Math.min(Math.max(time, 0), 1)) ** 3;
+    }
 
     /** Draws one moment. True while something still moves. */
     function draw(now: number): boolean {
@@ -51,13 +65,8 @@ export function Strings({ word, onPluck }: { word: string; onPluck?: OnPluck }) 
       brush!.clearRect(0, 0, width, height);
 
       lines.forEach((line, index) => {
-        let drawn = 1;
-        if (!still) {
-          const start = drawnSince.current;
-          const age = start === null ? 0 : (now - start) / 1000 - index * DRAW.between;
-          drawn = 1 - (1 - Math.min(Math.max(age / (index ? DRAW.each : DRAW.first), 0), 1)) ** 3;
-          if (start !== null && drawn < 1) moving = true;
-        }
+        const drawn = drawnPart(index, now);
+        if (drawn < 1 && drawnSince.current !== null) moving = true;
         if (drawn === 0) return;
 
         const top = Math.round(line.y - spacing / 2);
@@ -77,8 +86,8 @@ export function Strings({ word, onPluck }: { word: string; onPluck?: OnPluck }) 
         for (const [from, to] of line.runs) {
           for (let x = Math.max(from - 2, 0); x < Math.min(to + 2, end); x += slice) {
             const part = Math.min(slice, to + 2 - x, end - x);
-            const along = (x + part / 2 - line.from) / (line.to - line.from);
-            const y = top + reach * pluck.force * swing(along, age, pluck.x);
+            const middle = (x + part / 2 - line.from) / (line.to - line.from);
+            const y = top + reach * pluck.force * swing(middle, age, pluck.x);
             brush!.drawImage(strings, x, top, part, spacing, x, y, part, spacing);
             brush!.globalAlpha = light;
             brush!.drawImage(lit, x, top, part, spacing, x, y, part, spacing);
@@ -117,6 +126,7 @@ export function Strings({ word, onPluck }: { word: string; onPluck?: OnPluck }) 
         cream: theme.getPropertyValue("--text").trim(),
         brass: theme.getPropertyValue("--caramel").trim(),
       });
+      touchable = touchLines(letters.lines, spacing, TOUCH_MARGIN * ratio);
       view.width = box.width;
       view.height = box.height;
       view.style.top = `${-room / ratio}px`;
@@ -126,72 +136,41 @@ export function Strings({ word, onPluck }: { word: string; onPluck?: OnPluck }) 
       run();
     }
 
+    /** Sounds and swings, but only where the line can be seen already. */
     function pluck(line: number, x: number, speed: number) {
-      plucked(line, x, speed);
+      const now = performance.now();
+      const drawn = drawnPart(line, now);
+      if (drawn < 1 && x >= drawn) return;
+      plucked(line, speed);
       if (still) return;
-      plucks.set(line, { at: performance.now(), x, force: Math.min(1, 0.6 + speed * 0.4) });
+      plucks.set(line, { at: now, x, force: Math.min(1, 0.6 + speed * 0.4) });
       run();
     }
 
-    /** A point of the window, in canvas pixels. */
-    const place = (event: { clientX: number; clientY: number }, area: DOMRect): Point => ({
-      x: (event.clientX - area.left) * ratio,
-      y: (event.clientY - area.top) * ratio,
-    });
-
-    function cross(from: Point, to: Point, milliseconds: number) {
-      if (!letters) return;
-      const speed = Math.hypot(to.x - from.x, to.y - from.y) / ratio / Math.max(milliseconds, 8);
-      for (const { line, x } of crossings(letters.lines, from, to)) pluck(line, x, speed);
-    }
-
-    /** A click or a tap plucks the string under it. */
-    function touchString(point: Point) {
-      if (!letters) return;
-      const index = letters.lines.findIndex((line) => Math.abs(line.y - point.y) <= box.spacing / 2);
-      const line = letters.lines[index];
-      if (line && point.x >= line.from && point.x <= line.to) pluck(index, (point.x - line.from) / (line.to - line.from), 0.4);
-    }
-
-    let mouse: { point: Point; time: number } | null = null;
-    function mouseMove(event: PointerEvent) {
-      if (!seen || event.pointerType === "touch") return;
-      const point = place(event, view.getBoundingClientRect());
-      if (mouse) cross(mouse.point, point, event.timeStamp - mouse.time);
-      mouse = { point, time: event.timeStamp };
-    }
-    const mouseDown = (event: PointerEvent) => {
-      if (event.pointerType !== "touch") touchString(place(event, view.getBoundingClientRect()));
+    const scaled = ({ x, y }: Point): Point => ({ x: x * ratio, y: y * ratio });
+    const hand: Hand = {
+      arrive(at) {
+        held = lineAt(touchable, scaled(at));
+      },
+      move(from, to, milliseconds) {
+        if (!letters) return;
+        const speed = Math.hypot(to.x - from.x, to.y - from.y) / Math.max(milliseconds, 8);
+        const result = strum(touchable, held, scaled(from), scaled(to), box.spacing);
+        held = result.held;
+        for (const { line, x } of result.touches) pluck(line, x, speed);
+      },
+      tap(at) {
+        if (!letters) return;
+        const point = scaled(at);
+        held = lineAt(touchable, point, box.spacing / 3); // a finger may be a little beside the line
+        if (held) pluck(held.line, along(touchable[held.line], point.x), TAP_SPEED);
+      },
     };
-    const mouseGone = () => (mouse = null);
-
-    // Fingers: touch events keep coming while the page scrolls, pointer events do not. The word
-    // counts where it was when the finger came down, so a swipe to scroll strums it too.
-    let finger: { point: Point; time: number; area: DOMRect } | null = null;
-    function touchStart(event: TouchEvent) {
-      const area = view.getBoundingClientRect();
-      const point = place(event.touches[0], area);
-      finger = { point, time: event.timeStamp, area };
-      touchString(point);
-    }
-    function touchMove(event: TouchEvent) {
-      if (!finger) return;
-      const point = place(event.touches[0], finger.area);
-      cross(finger.point, point, event.timeStamp - finger.time);
-      finger = { ...finger, point, time: event.timeStamp };
-    }
-
-    const passive = { passive: true };
-    window.addEventListener("pointermove", mouseMove, passive);
-    document.documentElement.addEventListener("pointerleave", mouseGone);
-    host.addEventListener("pointerdown", mouseDown);
-    host.addEventListener("touchstart", touchStart, passive);
-    host.addEventListener("touchmove", touchMove, passive);
+    const letGo = followHand(view, () => seen, hand);
 
     const sight = new IntersectionObserver(
       ([entry]) => {
         seen = entry.isIntersecting;
-        mouse = null;
         // The drawing starts when a good part of the word is there.
         if (!still && entry.intersectionRatio >= 0.5) drawnSince.current ??= performance.now();
         run();
@@ -214,11 +193,7 @@ export function Strings({ word, onPluck }: { word: string; onPluck?: OnPluck }) 
       cancelAnimationFrame(frame);
       sight.disconnect();
       sizes?.disconnect();
-      window.removeEventListener("pointermove", mouseMove);
-      document.documentElement.removeEventListener("pointerleave", mouseGone);
-      host.removeEventListener("pointerdown", mouseDown);
-      host.removeEventListener("touchstart", touchStart);
-      host.removeEventListener("touchmove", touchMove);
+      letGo();
     };
   }, [motion, word]);
 

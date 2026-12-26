@@ -33,6 +33,12 @@ export function letterLines(rgba: ArrayLike<number>, width: number, spacing: num
   });
 }
 
+/** Where a line is drawn, whole pixels: a third of the spacing thick, the rest is air. */
+export function drawnBand(y: number, spacing: number): { top: number; height: number } {
+  const height = Math.max(1, Math.round(spacing / 3));
+  return { top: Math.round(y - height / 2), height };
+}
+
 export type Box = {
   width: number; // of the canvas, filled by the letters
   height: number; // of the canvas
@@ -53,7 +59,6 @@ const TRACKING = `${0.02 * FONT_SIZE}px`; // a little air, so the letters stay a
 
 export function paintLetters(box: Box, { word, family, cream, brass }: Look): Letters {
   const { width, height, top, spacing } = box;
-  const thickness = Math.max(1, Math.round(spacing / 3));
   const inkHeight = spacing * LINE_COUNT;
 
   // The word once off screen, stretched so that its ink fills the width and the height of the lines.
@@ -81,8 +86,9 @@ export function paintLetters(box: Box, { word, family, cream, brass }: Look): Le
     brush.shadowColor = brass;
     brush.shadowBlur = blur;
     for (const { y, runs } of lines) {
+      const band = drawnBand(y, spacing);
       // One pixel more on both sides: the letters cut the exact end.
-      for (const [from, to] of runs) brush.fillRect(from - 1, Math.round(y - thickness / 2), to - from + 2, thickness);
+      for (const [from, to] of runs) brush.fillRect(from - 1, band.top, to - from + 2, band.height);
     }
     brush.shadowBlur = 0;
     brush.globalCompositeOperation = "destination-in";

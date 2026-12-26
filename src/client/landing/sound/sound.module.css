@@ -29,6 +29,31 @@
   min-width: 12rem;
 }
 
+/* In the gap below the strings, over the page, so nothing moves when it goes. */
+.hint {
+  position: absolute;
+  top: calc(100% + 16px); /* the swinging lines reach 13 px below the word */
+  left: 0;
+  color: var(--muted);
+  font-size: var(--size-small);
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.tap {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .click {
+    display: none;
+  }
+
+  .tap {
+    display: inline;
+  }
+}
+
 /* Without scripts there is no sound, so no buttons for it (boot-script.tsx sets data-motion). */
 :global(html:not([data-motion])) :is(.toggle, .play) {
   visibility: hidden;

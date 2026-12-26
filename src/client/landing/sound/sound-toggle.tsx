@@ -14,10 +14,11 @@ export function SoundToggle() {
     <button
       type="button"
       className={styles.toggle}
-      aria-label="Tune sound"
+      aria-label="Sound"
       aria-pressed={on}
       title={on ? "Sound is on" : "Sound is off"}
       onClick={() => setSound(!on)}
+      data-sound-button
     >
       {on ? <SoundOnIcon /> : <SoundOffIcon />}
     </button>

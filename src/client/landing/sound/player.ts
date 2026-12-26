@@ -1,120 +1,83 @@
-// Plays the rendered sounds: the tune while the closing section is there to see, and a soft note for
-// a crossed string. Loaded only when sound is switched on.
-import { mayPluck, pluckNote } from "./pluck-rules";
-import { chordAt, LOOP_SECONDS } from "./score";
-import type { Sounds } from "./tune.worker";
+// Plays the notes of the strings. Loaded only when sound is unlocked.
+import { addVoice, FADE_SECONDS, type Voice } from "./voices";
 
-const PLACE = "[data-tune-place]"; // the closing section
-const FADE_IN = 1.6; // seconds
-const FADE_OUT = 0.7;
+const GUARD = 0.8; // the loudest strum stays below it, see the unit test
+const MUTE_SECONDS = 0.15;
 
 export type Player = {
-  pluck(line: number): void;
-  stop(fade: boolean): void; // for good: the audio context is closed
+  pluck(line: number, speed: number): void;
+  stop(gently: boolean): void; // for good: the audio context is closed
 };
 
 export function startPlayer(context: AudioContext): Player {
-  // A last guard: untouched below 0.8, rounded off above it, never 1 or more.
-  const limiter = context.createWaveShaper();
-  limiter.curve = Float32Array.from({ length: 2049 }, (_, i) => {
-    const x = i / 1024 - 1;
-    const over = Math.max(0, Math.abs(x) - 0.8);
-    return Math.sign(x) * (Math.min(Math.abs(x), 0.8) + 0.19 * Math.tanh(over / 0.19));
-  });
-  limiter.connect(context.destination);
   const level = context.createGain();
-  level.gain.value = 0;
-  level.connect(limiter);
+  level.connect(guard(context)).connect(context.destination);
 
-  let sounds: Sounds | null = null;
-  let tune: AudioBuffer | null = null;
-  let playing: { source: AudioBufferSourceNode; since: number } | null = null;
-  let near = false; // the closing section is on the screen
-  let lastPluck = -1;
-  let sounding = 0;
-  let stopped = false;
+  let notes: AudioBuffer[] = []; // one for each line, empty until they are rendered
+  let voices: Voice[] = [];
+  const volumes = new WeakMap<Voice, GainNode>();
 
-  const buffer = (...channels: Float32Array[]) => {
-    const made = context.createBuffer(channels.length, channels[0].length, context.sampleRate);
-    channels.forEach((samples, i) => made.getChannelData(i).set(samples));
-    return made;
-  };
-
-  function fade(to: number, seconds: number) {
-    const { gain } = level;
-    gain.cancelScheduledValues(context.currentTime);
-    gain.setValueAtTime(gain.value, context.currentTime);
-    gain.linearRampToValueAtTime(to, context.currentTime + seconds);
-  }
-
-  let silence: ReturnType<typeof setTimeout> | undefined;
-  /** Starts or ends the tune, as the screen asks for it. */
-  function follow() {
-    if (!tune || stopped) return;
-    const wanted = near && !document.hidden;
-    clearTimeout(silence);
-    if (wanted) {
-      if (!playing) {
-        const source = context.createBufferSource();
-        source.buffer = tune;
-        source.loop = true;
-        source.connect(level);
-        source.start();
-        playing = { source, since: context.currentTime };
-      }
-      fade(1, FADE_IN);
-    } else if (playing) {
-      fade(0, FADE_OUT);
-      silence = setTimeout(() => {
-        playing?.source.stop();
-        playing = null;
-      }, FADE_OUT * 1000 + 50);
-    }
-  }
-
-  const worker = new Worker(new URL("./tune.worker.ts", import.meta.url));
-  worker.onmessage = ({ data }: MessageEvent<Sounds>) => {
+  const worker = new Worker(new URL("./guitar.worker.ts", import.meta.url));
+  worker.onmessage = ({ data }: MessageEvent<Float32Array<ArrayBuffer>[]>) => {
     worker.terminate();
-    sounds = data;
-    tune = buffer(...data.tune);
-    follow();
+    if (context.state === "closed") return;
+    notes = data.map((samples) => {
+      const note = context.createBuffer(1, samples.length, context.sampleRate);
+      note.copyToChannel(samples, 0);
+      return note;
+    });
   };
   worker.postMessage(context.sampleRate);
 
-  // Near once its top has passed the lower third of the screen.
-  const sight = new IntersectionObserver(
-    ([entry]) => {
-      near = entry.isIntersecting;
-      follow();
-    },
-    { rootMargin: "0px 0px -35% 0px" },
-  );
-  const place = document.querySelector(PLACE);
-  if (place) sight.observe(place);
-  document.addEventListener("visibilitychange", follow);
+  function play(voice: Voice) {
+    const source = context.createBufferSource();
+    source.buffer = notes[voice.line];
+    const volume = context.createGain();
+    volume.gain.value = voice.loudness;
+    source.connect(volume).connect(level);
+    source.start(voice.start);
+    volumes.set(voice, volume);
+  }
+
+  function fadeOut(voice: Voice, from: number) {
+    const { gain } = volumes.get(voice)!;
+    gain.setValueAtTime(voice.loudness, from);
+    gain.linearRampToValueAtTime(0, from + FADE_SECONDS);
+  }
 
   return {
-    pluck(line) {
-      if (!sounds || !mayPluck(context.currentTime, lastPluck, sounding)) return;
-      const at = playing ? (context.currentTime - playing.since) % LOOP_SECONDS : 0;
-      const samples = sounds.plucks.get(pluckNote(chordAt(at), line));
-      if (!samples) return;
-      const source = context.createBufferSource();
-      source.buffer = buffer(samples);
-      source.connect(limiter);
-      source.onended = () => sounding--;
-      source.start();
-      sounding++;
-      lastPluck = context.currentTime;
+    pluck(line, speed) {
+      if (notes.length === 0) return;
+      if (context.state !== "running") {
+        // A phone pauses the sound during a call. This note is lost: a paused context would keep it
+        // and play it much later.
+        void context.resume().catch(() => {});
+        return;
+      }
+      const plan = addVoice(voices, line, speed, context.currentTime);
+      if (!plan) return;
+      play(plan.voice);
+      plan.fading.forEach((voice) => fadeOut(voice, plan.voice.start));
+      voices = plan.voices;
     },
     stop(gently) {
-      stopped = true;
       worker.terminate();
-      sight.disconnect();
-      document.removeEventListener("visibilitychange", follow);
-      clearTimeout(silence);
-      if (gently) fade(0, FADE_OUT / 2);
-      setTimeout(() => void context.close(), gently ? FADE_OUT * 500 + 50 : 0);
+      const seconds = gently ? MUTE_SECONDS : 0;
+      level.gain.setValueAtTime(1, context.currentTime);
+      level.gain.linearRampToValueAtTime(0, context.currentTime + seconds);
+      setTimeout(() => void context.close(), seconds * 1000 + 50);
     },
   };
+}
+
+/** A last guard against crackling: untouched below GUARD, rounded off above it, never 1 or more. */
+function guard(context: AudioContext) {
+  const shaper = context.createWaveShaper();
+  const room = 0.99 - GUARD;
+  shaper.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+    const x = i / 1024 - 1;
+    const over = Math.max(0, Math.abs(x) - GUARD);
+    return Math.sign(x) * (Math.min(Math.abs(x), GUARD) + room * Math.tanh(over / room));
+  });
+  return shaper;
 }

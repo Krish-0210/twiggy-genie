@@ -145,7 +145,7 @@ export function LocateIcon(props: IconProps) {
   );
 }
 
-// The sound switch of the tune: two notes under one beam, struck through while it is off.
+// The sound switch: two notes under one beam, struck through while it is off.
 export function SoundOnIcon(props: IconProps) {
   return (
     <Icon {...props}>
