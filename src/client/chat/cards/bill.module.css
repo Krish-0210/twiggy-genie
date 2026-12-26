@@ -15,6 +15,22 @@
   mask-composite: intersect;
 }
 
+/* A new bill comes down like a sheet out of the printer and swings flat. Its buttons work from
+   the first frame. */
+@media (prefers-reduced-motion: no-preference) {
+  .arriving {
+    transform-origin: top center;
+    animation: slip 420ms var(--glide) backwards;
+  }
+}
+
+@keyframes slip {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translateY(-24px) rotateX(-22deg);
+  }
+}
+
 .kind {
   color: var(--muted);
   font-size: var(--size-small);

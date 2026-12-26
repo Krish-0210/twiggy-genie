@@ -1,7 +1,9 @@
 import { formatRupees, showRupeeSign } from "@/client/format";
 import { Button } from "@/client/ui/button";
 import { AlertIcon, ClockIcon, RefreshIcon } from "@/client/ui/icons";
+import { useCounted } from "@/client/use-counted";
 import styles from "./cart-panel.module.css";
+import { ShownRupees } from "./counted-rupees";
 import type { CartOutput } from "./types";
 
 type CartPanelProps = {
@@ -14,11 +16,13 @@ type CartPanelProps = {
 // through Genie, so the server checks it.
 export function CartPanel({ cart, failed, onRetry }: CartPanelProps) {
   const isEmpty = !cart || cart.items.length === 0;
+  // Counted here and not in the ticket, so the first dish of an empty cart counts up from zero.
+  const total = useCounted(cart?.total ?? null);
   return (
     <div className={styles.panel}>
       <h2 className={styles.title}>Cart</h2>
       <div className={isEmpty ? styles.rail : `${styles.rail} ${styles.inUse}`} aria-hidden="true" />
-      {cart && !isEmpty && <Ticket cart={cart} />}
+      {cart && !isEmpty && <Ticket cart={cart} shownTotal={total ?? cart.total} />}
       {cart && isEmpty && !failed && (
         <div className={styles.blank}>
           <p>Nothing here yet</p>
@@ -37,7 +41,7 @@ export function CartPanel({ cart, failed, onRetry }: CartPanelProps) {
   );
 }
 
-function Ticket({ cart }: { cart: CartOutput }) {
+function Ticket({ cart, shownTotal }: { cart: CartOutput; shownTotal: number }) {
   return (
     <div className={styles.ticket}>
       <h3>{cart.restaurant?.name}</h3>
@@ -53,7 +57,9 @@ function Ticket({ cart }: { cart: CartOutput }) {
       <div className={styles.sum}>
         <p className={styles.total}>
           <span>Total</span>
-          <span className="numbers">{formatRupees(cart.total)}</span>
+          <span className="numbers">
+            <ShownRupees amount={cart.total} shown={shownTotal} />
+          </span>
         </p>
         {cart.eta_minutes !== null && (
           <p className={styles.fact}>

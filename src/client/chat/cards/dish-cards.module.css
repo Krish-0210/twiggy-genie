@@ -115,6 +115,21 @@
   padding-inline: var(--space-3);
 }
 
+/* Dishes that were just found. The sheet is there at once and what is on it rises dish by dish,
+   all done within 0.35 s. */
+@media (prefers-reduced-motion: no-preference) {
+  .arriving .dish > * {
+    animation: rise 200ms var(--glide) var(--delay) backwards;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
 @media (min-width: 640px) {
   .dishes {
     grid-template-columns: 1fr 1fr;

@@ -10,6 +10,7 @@ import type { Turn } from "./types";
 
 type MessageListProps = {
   turns: Turn[];
+  arrived: string | null; // the turn that finished just now: its cards animate in
   card: ConfirmationCard;
   busy: boolean; // nothing can be sent now
   isReopened: boolean; // the page was opened while a reply was running
@@ -19,7 +20,7 @@ type MessageListProps = {
 };
 
 // All text of the user, of Genie and of restaurants is shown as plain text, never as HTML.
-export function MessageList({ turns, card, busy, isReopened, now, onSend, onReuse }: MessageListProps) {
+export function MessageList({ turns, arrived, card, busy, isReopened, now, onSend, onReuse }: MessageListProps) {
   return (
     <ol className={styles.list} aria-label="Messages">
       {turns.map((turn, index) => (
@@ -40,7 +41,14 @@ export function MessageList({ turns, card, busy, isReopened, now, onSend, onReus
             </div>
           </div>
           <div className={styles.cards}>
-            <TurnCards turn={turn} card={card} busy={busy} now={now} onSend={onSend} />
+            <TurnCards
+              turn={turn}
+              isNew={turn.messageId === arrived}
+              card={card}
+              busy={busy}
+              now={now}
+              onSend={onSend}
+            />
           </div>
         </li>
       ))}

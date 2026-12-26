@@ -10,6 +10,7 @@ import type { Turn } from "./types";
 
 export type TurnCardsProps = {
   turn: Turn;
+  isNew: boolean; // it finished just now, so its cards animate in
   card: ConfirmationCard; // the one card of the whole chat. It belongs to the turn card.messageId
   busy: boolean; // nothing can be sent now: every button is disabled
   now: Date; // moves once a second while the card can be answered
@@ -17,7 +18,7 @@ export type TurnCardsProps = {
   onSend: (text: string, confirmationId?: string) => void;
 };
 
-export function TurnCards({ turn, card, busy, now, onSend }: TurnCardsProps) {
+export function TurnCards({ turn, isNew, card, busy, now, onSend }: TurnCardsProps) {
   // The words come first. A card above them would be pushed down line by line.
   if (turn.status === "running") return null;
 
@@ -25,22 +26,33 @@ export function TurnCards({ turn, card, busy, now, onSend }: TurnCardsProps) {
   return (
     <>
       {turn.dishes.length > 0 && (
-        <DishCards dishes={turn.dishes} folded={shouldFoldDishes(turn)} busy={busy} onSend={onSend} />
+        <DishCards
+          dishes={turn.dishes}
+          folded={shouldFoldDishes(turn)}
+          arriving={isNew}
+          busy={busy}
+          onSend={onSend}
+        />
       )}
       {previewCard ? (
-        <Confirmation card={previewCard} busy={busy} now={now} onSend={onSend} />
+        <Confirmation card={previewCard} isNew={isNew} busy={busy} now={now} onSend={onSend} />
       ) : (
-        turn.preview && (wasAsked(turn) ? <ClosedPreview preview={turn.preview} /> : <Bill preview={turn.preview} />)
+        turn.preview &&
+        (wasAsked(turn) ? (
+          <ClosedPreview preview={turn.preview} />
+        ) : (
+          <Bill preview={turn.preview} arriving={isNew} />
+        ))
       )}
       {/* Comes from order_updated only. What the reply says about an order is never a card. */}
-      {turn.order && <OrderCard order={turn.order.order} placed={turn.order.placed} />}
+      {turn.order && <OrderCard order={turn.order.order} placed={turn.order.placed} arriving={isNew} />}
     </>
   );
 }
 
-type ConfirmationProps = { card: PreviewCard } & Pick<TurnCardsProps, "busy" | "now" | "onSend">;
+type ConfirmationProps = { card: PreviewCard } & Pick<TurnCardsProps, "isNew" | "busy" | "now" | "onSend">;
 
-function Confirmation({ card, busy, now, onSend }: ConfirmationProps) {
+function Confirmation({ card, isNew, busy, now, onSend }: ConfirmationProps) {
   const answer = {
     msLeft: millisLeft(card, now),
     disabled: !canAnswer(card, busy),
@@ -49,7 +61,7 @@ function Confirmation({ card, busy, now, onSend }: ConfirmationProps) {
   };
   return (
     <>
-      {card.state === "order" && <Bill preview={card.preview} answer={answer} />}
+      {card.state === "order" && <Bill preview={card.preview} answer={answer} arriving={isNew} />}
       {card.state === "high_value" && <SecondCheck preview={card.preview} answer={answer} />}
       {(card.state === "expired" || card.state === "dropped") && (
         <ClosedPreview preview={card.preview} why={closedText(card)} />

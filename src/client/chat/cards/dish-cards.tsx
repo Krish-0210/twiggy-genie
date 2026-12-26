@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import { formatCount, formatRupees } from "@/client/format";
 import { Button } from "@/client/ui/button";
 import { ChevronIcon, ClockIcon, StarIcon } from "@/client/ui/icons";
@@ -8,14 +8,17 @@ import type { FoundDish } from "../types";
 import styles from "./dish-cards.module.css";
 import { addMessage } from "./rules";
 
+const SEQUENCE_MS = 150; // from the start of the first dish to the start of the last, however many
+
 type DishCardsProps = {
   dishes: FoundDish[];
   folded: boolean; // starts as one line that opens
+  arriving: boolean; // found just now: the dishes come in one after the other
   busy: boolean;
   onSend: (text: string) => void;
 };
 
-export function DishCards({ dishes, folded, busy, onSend }: DishCardsProps) {
+export function DishCards({ dishes, folded, arriving, busy, onSend }: DishCardsProps) {
   const [isOpen, setIsOpen] = useState(!folded);
   const listId = useId();
   const title = `${formatCount(dishes.length, "dish", "dishes")} found`;
@@ -37,18 +40,31 @@ export function DishCards({ dishes, folded, busy, onSend }: DishCardsProps) {
       ) : (
         <h2 className="visually-hidden">{title}</h2>
       )}
-      <ul id={listId} className={styles.dishes} aria-label={title} hidden={!isOpen}>
-        {dishes.map((dish) => (
-          <DishCard key={dish.dish_id} dish={dish} busy={busy} onAdd={() => onSend(addMessage(dish))} />
+      <ul
+        id={listId}
+        className={arriving ? `${styles.dishes} ${styles.arriving}` : styles.dishes}
+        aria-label={title}
+        hidden={!isOpen}
+      >
+        {dishes.map((dish, index) => (
+          <DishCard
+            key={dish.dish_id}
+            dish={dish}
+            delayMs={(index * SEQUENCE_MS) / Math.max(1, dishes.length - 1)}
+            busy={busy}
+            onAdd={() => onSend(addMessage(dish))}
+          />
         ))}
       </ul>
     </div>
   );
 }
 
-function DishCard({ dish, busy, onAdd }: { dish: FoundDish; busy: boolean; onAdd: () => void }) {
+type DishCardProps = { dish: FoundDish; delayMs: number; busy: boolean; onAdd: () => void };
+
+function DishCard({ dish, delayMs, busy, onAdd }: DishCardProps) {
   return (
-    <li className={styles.dish}>
+    <li className={styles.dish} style={{ "--delay": `${delayMs}ms` } as CSSProperties}>
       <VegMark type={dish.veg_type} />
       <h3>{dish.name}</h3>
       <p className={`${styles.price} numbers`}>{formatRupees(dish.price)}</p>

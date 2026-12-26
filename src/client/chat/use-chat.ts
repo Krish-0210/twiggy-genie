@@ -25,8 +25,14 @@ export type ChatProblem =
   | { kind: "was_busy" } // the other reply is finished now
   | { kind: "not_received"; message: Message };
 
+// How long a reply that just finished counts as new, so its cards may animate in. Longer than the
+// longest of those animations, and short enough that nothing plays twice.
+const ARRIVAL_MS = 1_000;
+
 export function useChat() {
   const [turns, setTurns] = useState<Turn[]>([]);
+  // The turn that finished just now, while the screen was open. Never one of a saved chat.
+  const [arrived, setArrived] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date()); // for the countdown of the preview
   const [activity, setActivity] = useState<Activity | null>("opening");
   const [unreachable, setUnreachable] = useState(false); // the last look at the chat got no answer
@@ -54,6 +60,12 @@ export function useChat() {
     [changeTurns],
   );
 
+  useEffect(() => {
+    if (arrived === null) return;
+    const timer = setTimeout(() => setArrived(null), ARRIVAL_MS);
+    return () => clearTimeout(timer);
+  }, [arrived]);
+
   const setFree = useCallback(() => {
     isFree.current = true;
     setActivity(null);
@@ -73,7 +85,10 @@ export function useChat() {
         load: async () => {
           const loaded = await loadConversation(signal);
           hadToWait ||= loaded.busy;
-          if (!signal.aborted) showConversation(loaded);
+          if (!signal.aborted) {
+            showConversation(loaded);
+            if (hadToWait && !loaded.busy) setArrived(loaded.turns.at(-1)?.message_id ?? null);
+          }
           return loaded;
         },
         wait: pause.wait,
@@ -112,6 +127,8 @@ export function useChat() {
     function onEvent(event: GenieEvent) {
       turn = applyEvent(turn, event);
       changeTurns((current) => [...current.slice(0, -1), turn]);
+      // In the same render as the cards, which appear once the turn is no longer running.
+      if (event.type === "done") setArrived(message.messageId);
       if (event.type === "cart_updated") showCart(event.cart);
       if (event.type === "order_updated") void loadCart(); // placing an order empties the cart
     }
@@ -144,6 +161,7 @@ export function useChat() {
       showConversation(result.conversation);
       const saved = result.conversation.turns.find(({ message_id }) => message_id === message.messageId);
       if (saved) turn = turnFromSaved(saved);
+      if (result.kind === "loaded") setArrived(message.messageId);
       if (result.kind === "not_received") setProblem({ kind: "not_received", message });
       if (result.kind === "busy") setProblem({ kind: "was_busy" });
       if (result.kind === "old_bill") setProblem({ kind: "refused", error: result.error });
@@ -173,6 +191,7 @@ export function useChat() {
 
   return {
     turns,
+    arrived,
     now,
     tick,
     activity,

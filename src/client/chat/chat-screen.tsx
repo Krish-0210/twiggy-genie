@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { formatCount, formatRupees } from "@/client/format";
+import { formatCount } from "@/client/format";
 import { Dialog } from "@/client/ui/dialog";
 import { ArrowDownIcon, CartIcon, PinIcon, SpinnerIcon, TrashIcon } from "@/client/ui/icons";
 import { CartPanel } from "./cart-panel";
+import { CountedRupees } from "./counted-rupees";
 import { ChatNotice } from "./chat-notice";
 import styles from "./chat-screen.module.css";
 import { ClearDialog } from "./clear-dialog";
@@ -63,7 +64,7 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
               {cart !== null && cart.items.length > 0 && (
                 <span className={`${styles.cartSum} numbers`}>
                   <span className={styles.cartCount}>{formatCount(cart.item_count, "item")}, </span>
-                  {formatRupees(cart.total)}
+                  <CountedRupees amount={cart.total} />
                 </span>
               )}
             </button>
@@ -92,6 +93,7 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
           {!isEmpty && (
             <MessageList
               turns={turns}
+              arrived={chat.arrived}
               card={card}
               busy={!chat.canSend}
               isReopened={activity === "opening"}

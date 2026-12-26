@@ -9,9 +9,19 @@ import styles from "./bill.module.css";
 // The order preview as a paper bill: the one light thing on the screen, because it is the one
 // thing to read before saying yes. Every number comes from the server, nothing is added up here.
 // Without answer (Genie did not ask for a yes) it has no buttons.
-export function Bill({ preview, answer }: { preview: PreviewOutput; answer?: AnswerProps }) {
+type BillProps = {
+  preview: PreviewOutput;
+  answer?: AnswerProps;
+  arriving?: boolean; // made just now: it slides in like a sheet of paper
+};
+
+export function Bill({ preview, answer, arriving = false }: BillProps) {
   return (
-    <section className={styles.bill} data-surface="paper" aria-label="Order preview">
+    <section
+      className={arriving ? `${styles.bill} ${styles.arriving}` : styles.bill}
+      data-surface="paper"
+      aria-label="Order preview"
+    >
       <header>
         <p className={styles.kind}>Order preview</p>
         <h2>{preview.restaurant.name}</h2>

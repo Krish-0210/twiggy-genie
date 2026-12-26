@@ -8,12 +8,21 @@ import styles from "./order-card.module.css";
 
 // What the server said about an order in this turn. placed: it was ordered just now. Otherwise it
 // was only looked up or cancelled, and the card is quieter.
-export function OrderCard({ order, placed }: { order: OrderOutput; placed: boolean }) {
+type OrderCardProps = {
+  order: OrderOutput;
+  placed: boolean;
+  arriving: boolean; // the answer came just now: a placed order gets its moment
+};
+
+export function OrderCard({ order, placed, arriving }: OrderCardProps) {
   const cancelled = order.status === "CANCELLED";
   const count = order.items.reduce((sum, item) => sum + item.quantity, 0);
   const isDone = placed || order.status === "DELIVERED";
   return (
-    <section className={styles.order} aria-label={placed ? "Order placed" : "Order status"}>
+    <section
+      className={placed && arriving ? `${styles.order} ${styles.arriving}` : styles.order}
+      aria-label={placed ? "Order placed" : "Order status"}
+    >
       <Card live={placed}>
         <div className={styles.body}>
           <span className={`${styles.mark} ${cancelled ? styles.cancelled : placed ? styles.placed : ""}`}>

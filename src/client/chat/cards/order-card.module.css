@@ -9,6 +9,7 @@
 }
 
 .mark {
+  position: relative; /* for the ring */
   display: grid;
   place-items: center;
   width: 40px;
@@ -43,4 +44,53 @@
 
 .link {
   grid-column: 1 / -1;
+}
+
+/* The moment an order is placed, 0.85 s in all: the brass seal is stamped, the tick lands in it
+   and one ring goes out from it. */
+@media (prefers-reduced-motion: no-preference) {
+  .arriving .mark {
+    animation: stamp 340ms var(--glide) backwards;
+  }
+
+  .arriving .mark svg {
+    animation: tick 320ms var(--glide) 180ms backwards;
+  }
+
+  .arriving .mark::after {
+    position: absolute;
+    inset: -2px;
+    border: 2px solid var(--caramel);
+    border-radius: 50%;
+    opacity: 0;
+    content: "";
+    animation: ring 600ms var(--glide) 250ms;
+    pointer-events: none;
+  }
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-35deg);
+  }
+}
+
+@keyframes ring {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(2.1);
+  }
 }
