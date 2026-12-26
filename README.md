@@ -1932,7 +1932,7 @@ Stage 5C was a small change to the landing page, asked for in one brief: the ope
 
 ### Stage 6
 
-Stage 6 was asked for in one request: prepare the production deployment on one EC2 server with a private RDS database and the address twiggy-genie-app.duckdns.org, with ten points to build and a list of checks. It was built with the same tools. Nothing was pushed or deployed during the work; I pushed and deployed it afterwards.
+Stage 6 was asked for in one request: prepare the production deployment on one EC2 server with a private RDS database and the address twiggy-genie-app.duckdns.org, with ten points to build and a list of checks. It was built with the same tools. Nothing was pushed or deployed during the work (I did that afterwards), and I have not yet reviewed it.
 
 **Tools used**
 
