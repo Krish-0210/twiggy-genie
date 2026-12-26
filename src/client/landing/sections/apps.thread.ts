@@ -12,7 +12,7 @@ const TAIL_STEP = 9; // px between the head and the dots that follow it
 
 /**
  * Draws the brass thread through the [data-node] points of the list, as far as the list is scrolled,
- * and marks the tools that it has reached with data-lit. With motion off the whole thread is there.
+ * and marks the tools that it has reached with data-reached. With motion off the whole thread is there.
  * Inside the list: [data-thread] holds the pieces, [data-spark] are the head and its tail.
  */
 export function useThread(list: RefObject<HTMLElement | null>) {
@@ -40,7 +40,7 @@ export function useThread(list: RefObject<HTMLElement | null>) {
           spark.style.opacity = running ? String(1 - index / sparks.length) : "0";
         });
         tools.forEach((tool, index) => {
-          tool.toggleAttribute("data-lit", scrolled.share > 0 && way >= route.nodes[index] - 0.5);
+          tool.toggleAttribute("data-reached", scrolled.share > 0 && way >= route.nodes[index] - 0.5);
         });
       }
 

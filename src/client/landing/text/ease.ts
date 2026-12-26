@@ -14,16 +14,14 @@ export const EASE = {
 
 /** In seconds, for everything that plays by itself. */
 export const SECONDS = {
-  word: 0.9,
   accent: 0.8,
-  count: 0.7,
   shine: 1.1, // the brass light over an accent word
   stamp: 0.3,
   follow: 0.5, // how long the text needs to catch up with the scroll
 };
 
 /** Between two neighbours, as a part of the time of one of them. */
-export const STAGGER = { letter: 0.12, word: 0.1, sideways: 0.4, dim: 0.35, block: 0.4 };
+export const STAGGER = { word: 0.1, sideways: 0.4, dim: 0.35, block: 0.4 };
 
 /** A word outside of its mask, before and after it is seen. In between it is 0, 0. */
 export const WORD_BELOW = { yPercent: 130, rotation: 7 };

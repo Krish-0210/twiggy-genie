@@ -43,7 +43,7 @@ export function PotLayer() {
 
   useGSAP(
     () => {
-      if (live) return;
+      if (live || !hasStage) return; // only the picture on the stage follows the scroll
       function place() {
         const { clientWidth, clientHeight, style } = layer.current!;
         const pose = poseAt(layoutFor(clientWidth, clientHeight), stage.progress, clientWidth / clientHeight);
@@ -52,7 +52,7 @@ export function PotLayer() {
       gsap.ticker.add(place);
       return () => gsap.ticker.remove(place);
     },
-    { dependencies: [live], revertOnUpdate: true },
+    { dependencies: [live, hasStage], revertOnUpdate: true },
   );
 
   return (

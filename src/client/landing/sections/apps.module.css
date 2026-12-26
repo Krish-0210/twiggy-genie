@@ -119,8 +119,8 @@
     transform 500ms var(--glide);
 }
 
-:global(html[data-motion="on"] [data-lit]) .name,
-:global(html[data-motion="on"] [data-lit]) .node::after {
+:global(html[data-motion="on"] [data-reached]) .name,
+:global(html[data-motion="on"] [data-reached]) .node::after {
   opacity: 1;
   transform: none;
 }

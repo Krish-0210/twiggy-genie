@@ -1,7 +1,7 @@
 // Numbers that change on every frame. The 3D scene reads them when it draws. Plain objects and not
 // React state, so nothing has to render again. Each object has one writer.
 
-/** How far the stage is scrolled: 0 in the hero, 1 at the end of Confirm. Written by stage.tsx. */
+/** How far the stage is scrolled: 0 in the hero, 1 at the end of Confirm. Written by choreography.ts. */
 export const stage = { progress: 0 };
 
 /** When the opening is over or does not play: exactly the hero. */

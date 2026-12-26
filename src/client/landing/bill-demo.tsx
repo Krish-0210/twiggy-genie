@@ -5,7 +5,7 @@ import { EXAMPLE } from "./example";
 import { CountUp } from "./text/count-up";
 
 // The paper bill of the chat with the example order. It hangs from a brass rail and is printed
-// downwards (data-bill moves in stage.tsx). It has no buttons, because there is nothing to order.
+// downwards (data-bill moves in choreography.ts). It has no buttons, because there is nothing to order.
 // The stamp stands beside the name of the restaurant, away from the amounts. counted: how much of the
 // total is counted, 0..1.
 export function BillDemo({ counted }: { counted: number }) {
