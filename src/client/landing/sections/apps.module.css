@@ -45,6 +45,91 @@
   line-height: 1.35;
 }
 
+/* The brass thread and its nodes lie over the list. apps.thread.ts places them. */
+.route {
+  position: relative;
+}
+
+.tools dd {
+  position: relative;
+  padding-left: 20px;
+}
+
+.node {
+  position: absolute;
+  top: calc(0.675em - 4px); /* half of the line height */
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--control-line);
+  border-radius: 50%;
+}
+
+/* The brass light of a node that the thread has reached. */
+.node::after {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: var(--caramel);
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--caramel) 55%, transparent);
+  content: "";
+}
+
+.thread > span {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--caramel);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--caramel) 70%, transparent);
+  opacity: 0.6;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+.spark {
+  position: absolute;
+  top: -11px;
+  left: -11px;
+  width: 22px;
+  height: 22px;
+  background: radial-gradient(
+    closest-side,
+    var(--text) 22%,
+    var(--caramel) 38%,
+    color-mix(in srgb, var(--caramel) 30%, transparent) 62%,
+    transparent
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A tool that the thread has not reached yet is quieter, but it can still be read. */
+:global(html[data-motion="on"]) .name {
+  opacity: 0.6;
+  transition: opacity 300ms var(--glide);
+}
+
+:global(html[data-motion="on"]) .node::after {
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    opacity 300ms var(--glide),
+    transform 500ms var(--glide);
+}
+
+:global(html[data-motion="on"] [data-lit]) .name,
+:global(html[data-motion="on"] [data-lit]) .node::after {
+  opacity: 1;
+  transform: none;
+}
+
+/* Without scripts there is no thread, and no nodes either. */
+:global(html:not([data-motion])) .node {
+  display: none;
+}
+
 .address {
   padding-top: var(--space-4);
   border-top: 1px solid var(--control-line);
@@ -78,7 +163,6 @@
   .apps {
     grid-template-columns: 1fr 1fr;
     align-items: center;
-    min-height: 80svh;
     padding-block: var(--space-8);
   }
 

@@ -1,0 +1,21 @@
+/*
+ * "lighten" only raises what is darker than the light: the dark background turns warm, and cream
+ * text stays as it is. So the light looks as if it were behind the text.
+ */
+.glow {
+  position: fixed;
+  top: -360px;
+  left: -360px;
+  z-index: 9; /* under the header */
+  width: 720px;
+  height: 720px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--caramel) 15%, transparent),
+    color-mix(in srgb, var(--caramel) 6%, transparent) 50%,
+    transparent
+  );
+  mix-blend-mode: lighten;
+  opacity: 0;
+  pointer-events: none;
+}

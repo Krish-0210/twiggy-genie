@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Instrument_Serif } from "next/font/google";
 import { BootScript } from "@/client/landing/boot-script";
+import { CursorGlow } from "@/client/landing/cursor-glow";
 import { LandingHeader } from "@/client/landing/landing-header";
+import { MovingRows } from "@/client/landing/rows/moving-rows";
 import { Apps } from "@/client/landing/sections/apps";
 import { Closing } from "@/client/landing/sections/closing";
 import { Footer } from "@/client/landing/sections/footer";
@@ -36,10 +38,12 @@ export default function HomePage() {
             </h1>
           }
         />
+        <MovingRows />
         <Apps />
         <Closing />
       </main>
       <Footer />
+      <CursorGlow />
     </div>
   );
 }

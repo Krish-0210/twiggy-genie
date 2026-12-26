@@ -1,0 +1,68 @@
+.rows {
+  padding-block: clamp(56px, 8vw, 120px) clamp(36px, 4vw, 64px);
+  overflow: clip; /* the rows are far wider than the screen, the page is not */
+}
+
+/* Both rows lean together, a little. */
+.lean {
+  display: grid;
+  gap: clamp(8px, 1.6vw, 28px);
+  rotate: -2.5deg;
+}
+
+.row {
+  display: flex;
+  width: max-content;
+  margin-left: -4vw; /* the lean leaves no empty corner */
+  font-family: var(--font-heading);
+  font-size: clamp(4.25rem, 10.5vw, 11rem);
+  font-weight: 800;
+  font-stretch: 80%;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  white-space: nowrap;
+}
+
+.group,
+.request {
+  display: flex;
+  align-items: center;
+}
+
+.solid {
+  color: var(--text);
+}
+
+/*
+ * Only an outline. The fill has the tone behind it and is painted over the inner half of the stroke,
+ * so the lines where the parts of a letter overlap are not seen.
+ */
+.outline {
+  color: var(--scene-4);
+  -webkit-text-stroke: clamp(2px, 0.25vw, 4px) var(--caramel);
+  paint-order: stroke fill;
+  letter-spacing: 0.005em; /* the lines of two letters do not run into each other */
+}
+
+.mark {
+  width: 0.44em;
+  height: 0.44em;
+  margin-inline: 0.32em;
+  color: var(--caramel);
+  -webkit-text-stroke: 0;
+}
+
+@media (min-height: 540px) {
+  :global(html[data-motion="on"]) .rows {
+    background: var(--scene-4); /* the last tone of the stage goes on */
+  }
+
+  :global(html[data-motion="on"]) .row {
+    will-change: transform;
+  }
+}
+
+/* Without the stage the page behind is darker, and so is the fill of the outlined row. */
+:global(html:not([data-motion="on"])) .outline {
+  color: var(--scene-1);
+}

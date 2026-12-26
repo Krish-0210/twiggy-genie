@@ -4,6 +4,7 @@ import { Brighten } from "../text/brighten";
 import { SplitWords } from "../text/split-words";
 import { useReveal } from "../text/use-reveal";
 import styles from "./apps.module.css";
+import { useThread } from "./apps.thread";
 
 // The 8 tools at /mcp, in the order in which an order happens.
 const TOOLS = [
@@ -13,10 +14,14 @@ const TOOLS = [
   { step: "After", names: ["track_order", "cancel_order"] },
 ];
 
+const SPARKS = [0, 1, 2, 3, 4, 5]; // the head of the thread and its tail
+
 // The same rules for other assistants: the MCP server and its tools.
 export function Apps() {
   const section = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useReveal(section);
+  useThread(list);
 
   return (
     <section ref={section} id="apps" className={styles.apps}>
@@ -32,16 +37,25 @@ export function Apps() {
         </p>
       </div>
       <div>
-        <dl className={styles.tools}>
-          {TOOLS.map(({ step, names }) => (
-            <div key={step}>
-              <dt>{step}</dt>
-              {names.map((name) => (
-                <dd key={name}>{name}</dd>
-              ))}
-            </div>
+        <div ref={list} className={styles.route} data-lift>
+          <dl className={styles.tools}>
+            {TOOLS.map(({ step, names }) => (
+              <div key={step}>
+                <dt>{step}</dt>
+                {names.map((name) => (
+                  <dd key={name} data-tool>
+                    <span className={styles.node} data-node aria-hidden="true" />
+                    <span className={styles.name}>{name}</span>
+                  </dd>
+                ))}
+              </div>
+            ))}
+          </dl>
+          <div className={styles.thread} data-thread aria-hidden="true" />
+          {SPARKS.map((spark) => (
+            <span key={spark} className={styles.spark} data-spark aria-hidden="true" />
           ))}
-        </dl>
+        </div>
         <p className={styles.address} data-lift>
           MCP server at <code>/mcp</code>, with the header <code>Authorization: Bearer &lt;your token&gt;</code>
         </p>
