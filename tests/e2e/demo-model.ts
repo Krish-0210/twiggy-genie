@@ -244,7 +244,8 @@ function showBill(turn: Turn): FakePart[] {
   if (!preview) return [{ tool: "preview_order" }];
   if (!preview.ok) return sorry(preview);
   const { items, restaurant, total } = preview.data;
-  return say(`Here is your order from ${restaurant.name}: ${list(items)}, ${formatRupees(total)} in total. Shall I place it?`);
+  // With Markdown signs, as a real model sometimes writes them. The screen must not show them.
+  return say(`Here is your order from **${restaurant.name}**: ${list(items)}, **Total:** ${formatRupees(total)}. Shall I place it?`);
 }
 
 // ---------- Yes, and not quite yes ----------

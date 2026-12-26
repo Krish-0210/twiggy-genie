@@ -26,6 +26,10 @@ test("sign up, order with Genie, confirm and track", async ({ page }) => {
     await expect(confirm).toBeEnabled();
     await expect(bill).toContainText("Masala Dosa");
     await expect(bill).toContainText("Total ₹343");
+    const messages = page.getByRole("list", { name: "Messages" });
+    await expect(messages).toContainText("Here is your order from Chaat Hub 1: ");
+    await expect(messages).toContainText(", Total: ₹343. Shall I place it?");
+    await expect(messages).not.toContainText("*");
     await expect(page.getByRole("complementary", { name: "Cart" })).toContainText("Masala Dosa");
     expect(await orders(page)).toHaveLength(0);
   });
@@ -55,6 +59,7 @@ test("sign up, order with Genie, confirm and track", async ({ page }) => {
     await placed.getByRole("link", { name: "Follow it live" }).click();
     await expect(page).toHaveURL(/\/orders\/[\w-]{36}$/);
     await expect(page.getByRole("heading", { level: 1, name: "Chaat Hub 1" })).toBeVisible();
+    await expect(page.getByText("Demo speed: 20x faster", { exact: true })).toBeVisible();
     const status = page.getByRole("region", { name: "Status" }).getByRole("status");
     const first = await status.innerText();
     await expect(status).not.toHaveText(first, { timeout: 30_000 });
