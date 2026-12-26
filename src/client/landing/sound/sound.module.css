@@ -1,0 +1,35 @@
+.toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+  transition: color var(--fade);
+}
+
+.toggle[aria-pressed="true"] {
+  color: var(--caramel);
+}
+
+@media (hover: hover) {
+  .toggle:hover {
+    color: var(--caramel);
+    background: var(--hover);
+  }
+}
+
+/* The same width for both labels, so nothing beside it moves. */
+.play {
+  min-width: 12rem;
+}
+
+/* Without scripts there is no sound, so no buttons for it (boot-script.tsx sets data-motion). */
+:global(html:not([data-motion])) :is(.toggle, .play) {
+  visibility: hidden;
+}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Wordmark } from "@/client/app-header";
 import { LinkButton } from "@/client/ui/button";
 import { Magnetic } from "./magnetic";
+import { SoundToggle } from "./sound/sound-toggle";
 import styles from "./landing-header.module.css";
 import { RollLabel } from "./text/roll-label";
 
@@ -18,6 +19,7 @@ export function LandingHeader() {
         <a href="#apps" className={styles.section}>
           Other apps
         </a>
+        <SoundToggle />
         <Link href="/login">Log in</Link>
         <Magnetic>
           <LinkButton href="/chat">

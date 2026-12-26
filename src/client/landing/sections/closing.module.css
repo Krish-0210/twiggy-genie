@@ -25,6 +25,12 @@
   justify-items: start;
 }
 
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
 .ways a:not([class]) {
   color: var(--caramel);
   font-weight: 600;
@@ -43,5 +49,9 @@
 
   .ways {
     justify-items: end;
+  }
+
+  .buttons {
+    flex-direction: row-reverse; /* Ask Genie stays at the edge */
   }
 }

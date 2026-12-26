@@ -145,6 +145,28 @@ export function LocateIcon(props: IconProps) {
   );
 }
 
+// The sound switch of the tune: two notes under one beam, struck through while it is off.
+export function SoundOnIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 17.5V6.2l10-2v11.3M9 9.4l10-2" />
+      <ellipse cx="6.6" cy="17.6" rx="2.4" ry="2" />
+      <ellipse cx="16.6" cy="15.6" rx="2.4" ry="2" />
+    </Icon>
+  );
+}
+
+export function SoundOffIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 17.5V9m0-2.8 10-2v11.3" />
+      <ellipse cx="6.6" cy="17.6" rx="2.4" ry="2" />
+      <ellipse cx="16.6" cy="15.6" rx="2.4" ry="2" />
+      <path d="m3.5 3.5 17 17" />
+    </Icon>
+  );
+}
+
 export function AlertIcon(props: IconProps) {
   return (
     <Icon {...props}>

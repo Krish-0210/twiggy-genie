@@ -36,6 +36,21 @@
   display: none;
 }
 
+/* A narrow phone: less air, so the name, the sound switch and both links stay on one line. */
+@media (max-width: 420px) {
+  .nav {
+    gap: var(--space-1);
+  }
+
+  .nav > a {
+    padding-inline: var(--space-2);
+  }
+
+  .nav a[href="/chat"] {
+    padding-inline: var(--space-3);
+  }
+}
+
 @media (min-width: 900px) {
   .nav > .section {
     display: flex;
