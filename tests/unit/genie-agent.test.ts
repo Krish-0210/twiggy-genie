@@ -707,7 +707,7 @@ describe("what the model sees", () => {
       "Search words for tools are always English words as on the menu",
       "When there is nothing before, use the language of the message itself",
       '"bina peanut ke" is exclude_allergens for this search, and spicy or "teekha" is min_spice 3',
-      '"do kar do" asks for quantity 2',
+      '"do kar do" asks for quantity 2, and is Hinglish, so the answer is in Hinglish',
       "or asks for the bill, call preview_order without asking first",
       "All other rules are the same in every language",
     ]) {
