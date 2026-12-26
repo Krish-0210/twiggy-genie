@@ -1,0 +1,159 @@
+/* ---------- The microphone: the same size as Send ---------- */
+
+.microphone.microphone {
+  width: 48px;
+  padding-inline: 0;
+}
+
+.microphone:not([data-microphone="idle"]) {
+  border-color: var(--caramel);
+  color: var(--caramel);
+}
+
+.microphone[data-microphone="listening"]::after {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 3px var(--caramel);
+  content: "";
+  pointer-events: none;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  from,
+  to {
+    opacity: 0;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ---------- The note above the box ---------- */
+
+.status {
+  color: var(--muted);
+  font-size: var(--size-small);
+}
+
+.status p:not(:empty) {
+  padding: 0 var(--space-1) var(--space-2);
+}
+
+.status .listening {
+  color: var(--caramel);
+  font-weight: 600;
+}
+
+.held {
+  visibility: hidden;
+}
+
+/* ---------- The row below the box ---------- */
+
+.settings {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--size-small);
+  font-weight: 500;
+}
+
+.languages {
+  display: flex;
+}
+
+.languages label,
+.speaker {
+  position: relative;
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--fade);
+}
+
+/* The words line up with the edges of the note below. */
+.languages label:first-of-type {
+  padding-left: var(--space-1);
+}
+
+/* The real input covers the whole choice, but only the line under the word is seen. */
+.languages input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.languages label::after {
+  position: absolute;
+  right: var(--space-3);
+  bottom: 10px;
+  left: var(--space-3);
+  height: 2px;
+  content: "";
+  pointer-events: none;
+}
+
+.languages label:first-of-type::after {
+  left: var(--space-1);
+}
+
+.languages label:has(:checked) {
+  color: var(--text);
+}
+
+.languages label:has(:checked)::after {
+  background: var(--caramel);
+}
+
+.languages label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.speaker {
+  padding-inline: var(--space-2);
+  margin-left: auto;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+
+.speaker[aria-pressed="true"] {
+  color: var(--caramel);
+}
+
+@media (hover: hover) {
+  .languages label:hover,
+  .speaker[aria-pressed="false"]:hover {
+    color: var(--text);
+  }
+}
+
+@media (max-width: 639px) {
+  .speakerWord {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .microphone[data-microphone="listening"]::after {
+    opacity: 0.4;
+    animation: none;
+  }
+}

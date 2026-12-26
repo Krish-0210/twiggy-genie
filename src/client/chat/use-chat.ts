@@ -1,7 +1,9 @@
 // The state of the chat screen: the turns, the cart, the text box and what is going on right now.
 // The rules for sending and checking are in send.ts, without React.
 //
-// Nothing here sends a message by itself: every POST starts with a click or the Enter key.
+// Nothing here sends a message by itself, and no effect ever does: every POST starts with a click or
+// the Enter key. The one exception is sendSpoken, which only the voice listener calls, and only when
+// src/client/voice/auto-send.ts allows it.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "@/client/api";
 import { request } from "@/client/api";
@@ -208,6 +210,9 @@ export function useChat() {
     clearChat,
     checkNow: pause.skip,
     sendDraft: () => canSend && draft.trim() !== "" && void send(newMessage(draft), true),
+    // Exactly this text, not what is in the box: it is the text that was checked. If it is refused it
+    // goes back into the box, like a typed one.
+    sendSpoken: (text: string) => canSend && text.trim() !== "" && void send(newMessage(text), true),
     // For the buttons of the cards.
     sendText: (text: string, confirmationId?: string) => canSend && void send(newMessage(text, confirmationId), false),
     // The same message with the same id, so the server can never run it twice. The yes of a Confirm

@@ -77,6 +77,11 @@
   opacity: 1;
 }
 
+/* On a small phone the two buttons leave less space than the hint needs: no half second line. */
+.grow textarea:placeholder-shown {
+  white-space: nowrap;
+}
+
 .note {
   display: flex;
   gap: var(--space-4);

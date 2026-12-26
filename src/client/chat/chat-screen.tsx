@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatCount } from "@/client/format";
 import { Dialog } from "@/client/ui/dialog";
 import { ArrowDownIcon, CartIcon, PinIcon, SpinnerIcon, TrashIcon } from "@/client/ui/icons";
+import { useVoice } from "@/client/voice/use-voice";
 import { CartPanel } from "./cart-panel";
 import { CountedRupees } from "./counted-rupees";
 import { ChatNotice } from "./chat-notice";
@@ -11,10 +12,11 @@ import styles from "./chat-screen.module.css";
 import { ClearDialog } from "./clear-dialog";
 import { Composer } from "./composer";
 import { canAnswer, confirmationCard } from "./confirmation";
-import { MessageList } from "./message-list";
+import { langOf, MessageList } from "./message-list";
 import { Starters, type ChatProfile } from "./starters";
 import { useChat } from "./use-chat";
 import { useFollow } from "./use-follow";
+import { MicrophoneButton, VoiceSettings, VoiceStatus } from "./voice-controls";
 
 export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: string } }) {
   const chat = useChat();
@@ -22,7 +24,24 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
   const [openDialog, setOpenDialog] = useState<"cart" | "clear" | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
-  const { isAway, jumpToEnd } = useFollow(messagesRef, turns, chat.problem ?? activity);
+  const voice = useVoice({
+    turns,
+    arrived: chat.arrived,
+    isBusy: activity !== null,
+    canSend: chat.canSend,
+    draft: chat.draft,
+    setDraft: chat.setDraft,
+    addressLine: profile.addressLine,
+    onSend: sendSpoken,
+  });
+  // A new list whenever one of them changes, because each can change the height below the messages.
+  const below = useMemo(() => [chat.problem, activity, voice.note, voice.phase], [chat.problem, activity, voice.note, voice.phase]);
+  const { isAway, jumpToEnd } = useFollow(messagesRef, turns, below);
+
+  function sendSpoken(text: string) {
+    chat.sendSpoken(text);
+    jumpToEnd();
+  }
 
   // The clock only runs while there is a preview that can still be confirmed.
   const card = confirmationCard(turns, chat.now);
@@ -33,8 +52,13 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
     return () => clearInterval(timer);
   }, [cardIsOpen, tick]);
 
-  function fillBox(text: string) {
+  function changeBox(text: string) {
+    voice.stopListening();
     chat.setDraft(text);
+  }
+
+  function fillBox(text: string) {
+    changeBox(text);
     boxRef.current?.focus();
   }
 
@@ -99,6 +123,7 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
               isReopened={activity === "opening"}
               now={chat.now}
               onSend={(text, confirmationId) => {
+                voice.stop();
                 chat.sendText(text, confirmationId);
                 goToMessages();
               }}
@@ -108,7 +133,7 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
         </div>
 
         {/* The finished reply, once. The words that appear one by one are not read out. */}
-        <p role="status" className="visually-hidden">
+        <p role="status" className="visually-hidden" lang={langOf(chat.announcement)}>
           {chat.announcement}
         </p>
 
@@ -126,20 +151,27 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
             secondsLeft={chat.secondsLeft}
             onCheckNow={chat.checkNow}
             onSendAgain={() => {
+              voice.stop();
               chat.sendAgain();
               goToMessages();
             }}
           />
-          <Composer
-            ref={boxRef}
-            value={chat.draft}
-            onChange={chat.setDraft}
-            canSend={chat.canSend}
-            onSend={() => {
-              chat.sendDraft();
-              jumpToEnd();
-            }}
-          />
+          <div>
+            <VoiceStatus voice={voice} />
+            <Composer
+              ref={boxRef}
+              value={chat.draft}
+              onChange={changeBox}
+              canSend={chat.canSend}
+              onSend={() => {
+                voice.stop();
+                chat.sendDraft();
+                jumpToEnd();
+              }}
+              microphone={<MicrophoneButton voice={voice} canSend={chat.canSend} />}
+              settings={<VoiceSettings voice={voice} />}
+            />
+          </div>
         </div>
       </div>
 
@@ -154,7 +186,10 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
       <ClearDialog
         open={openDialog === "clear"}
         onClose={() => setOpenDialog(null)}
-        onClear={chat.clearChat}
+        onClear={() => {
+          voice.stop();
+          return chat.clearChat();
+        }}
         onCleared={() => boxRef.current?.focus()}
       />
     </div>

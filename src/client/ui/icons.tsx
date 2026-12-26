@@ -167,6 +167,43 @@ export function SoundOffIcon(props: IconProps) {
   );
 }
 
+// Speak a message, in the chat box.
+export function MicIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4V21M9 21h6" />
+    </Icon>
+  );
+}
+
+export function StopIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
+    </Icon>
+  );
+}
+
+// Replies read aloud. Off: struck through, like the sound switch.
+export function SpeakerOnIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 9.5v5h3.2l4.8 4v-13l-4.8 4z" />
+      <path d="M15.2 9.3a3.8 3.8 0 0 1 0 5.4M17.8 6.7a7.5 7.5 0 0 1 0 10.6" />
+    </Icon>
+  );
+}
+
+export function SpeakerOffIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8.2 8.7 7.2 9.5H4v5h3.2l4.8 4v-6M12 9.2V5.5l-1.6 1.3" />
+      <path d="m3.5 3.5 17 17" />
+    </Icon>
+  );
+}
+
 export function AlertIcon(props: IconProps) {
   return (
     <Icon {...props}>

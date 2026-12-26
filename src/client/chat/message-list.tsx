@@ -2,6 +2,7 @@ import Link from "next/link";
 import { showReply, showRupeeSign } from "@/client/format";
 import { Button } from "@/client/ui/button";
 import { AlertIcon, HandiIcon } from "@/client/ui/icons";
+import { hasDevanagari } from "@/client/voice/language";
 import type { ConfirmationCard } from "./confirmation";
 import styles from "./message-list.module.css";
 import { Steps } from "./steps";
@@ -19,6 +20,11 @@ type MessageListProps = {
   onReuse: (text: string) => void; // put an old message back into the box
 };
 
+// For screen readers, which need another voice for Hindi letters. The page itself is English.
+export function langOf(text: string): "hi" | undefined {
+  return hasDevanagari(text) ? "hi" : undefined;
+}
+
 // All text of the user, of Genie and of restaurants is shown as plain text, never as HTML.
 export function MessageList({ turns, arrived, card, busy, isReopened, now, onSend, onReuse }: MessageListProps) {
   return (
@@ -27,14 +33,18 @@ export function MessageList({ turns, arrived, card, busy, isReopened, now, onSen
         <li key={turn.messageId} className={styles.turn}>
           <p className={styles.user}>
             <span className="visually-hidden">You: </span>
-            {turn.userText}
+            <span lang={langOf(turn.userText)}>{turn.userText}</span>
           </p>
           <div className={styles.genie}>
             <HandiIcon size={26} className={styles.mark} />
             <div className={styles.answer}>
               <span className="visually-hidden">Genie: </span>
               <Steps turn={turn} waitingText={isReopened ? "Still answering. One moment" : "Thinking"} />
-              {turn.text !== "" && <p className={styles.text}>{showReply(turn.text, turn.status === "running")}</p>}
+              {turn.text !== "" && (
+                <p className={styles.text} lang={langOf(turn.text)}>
+                  {showReply(turn.text, turn.status === "running")}
+                </p>
+              )}
               {turn.status === "failed" && (
                 <FailedTurn turn={turn} onReuse={index === turns.length - 1 && !busy ? onReuse : null} />
               )}
