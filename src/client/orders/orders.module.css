@@ -163,8 +163,14 @@
 }
 
 .expected span,
-.note {
+.note,
+.demo {
   color: var(--muted);
+}
+
+/* Its own line under the status and the expected time. */
+.demo {
+  flex-basis: 100%;
 }
 
 .expected time {

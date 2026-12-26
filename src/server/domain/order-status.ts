@@ -57,6 +57,13 @@ export function stageTimeline(
   }));
 }
 
+// With the demo speed-up, delivered_by is earlier than the minutes the user was promised,
+// so clients get a sentence that says why. Null in real time.
+export function demoNote(speedup: number, etaMinutes: number): string | null {
+  if (speedup === 1) return null;
+  return `Demo speed: this order moves ${speedup}x faster than real time, so delivered_by is earlier than the promised ${etaMinutes} minutes.`;
+}
+
 export function canCancel(status: OrderStatus): boolean {
   return status === "PLACED" || status === "ACCEPTED";
 }

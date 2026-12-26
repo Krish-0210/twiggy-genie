@@ -113,6 +113,7 @@ export function TrackingScreen({ first }: { first: OrderJson }) {
                 </time>
               </p>
             )}
+            {order.demo_speed > 1 && <p className={styles.demo}>Demo speed: {order.demo_speed}x faster</p>}
           </div>
 
           <Timeline order={order} />

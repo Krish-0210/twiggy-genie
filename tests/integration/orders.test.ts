@@ -129,6 +129,35 @@ describe("tracking an order through its stages", () => {
   });
 });
 
+describe("demo speed in the order", () => {
+  it("is 1 with no note in real time", async () => {
+    vi.stubEnv("ORDER_STATUS_SPEEDUP", "1");
+    const { user } = await makeUser();
+    const placed = await placeNewOrder(user.id);
+    const tracked = await trackOrder(user.id, {}, placedNow);
+    const cancelled = await cancelOrder(user.id, placed.order_id, plus(placedNow, 1));
+
+    for (const order of [placed, tracked, cancelled]) {
+      expect(order.demo_speed).toBe(1);
+      expect(order.demo_note).toBeNull();
+    }
+  });
+
+  it("with ORDER_STATUS_SPEEDUP=60, place, track and cancel give the speed and the note", async () => {
+    vi.stubEnv("ORDER_STATUS_SPEEDUP", "60");
+    const { user } = await makeUser();
+    const placed = await placeNewOrder(user.id);
+    const tracked = await trackOrder(user.id, {}, placedNow);
+    const cancelled = await cancelOrder(user.id, placed.order_id, plus(placedNow, 1));
+
+    const note = `Demo speed: this order moves 60x faster than real time, so delivered_by is earlier than the promised ${placed.eta_minutes} minutes.`;
+    for (const order of [placed, tracked, cancelled]) {
+      expect(order.demo_speed).toBe(60);
+      expect(order.demo_note).toBe(note);
+    }
+  });
+});
+
 describe("trackOrder", () => {
   it("without an order id, a user with no orders gets NO_ORDERS", async () => {
     const { user } = await makeUser();

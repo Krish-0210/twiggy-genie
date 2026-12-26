@@ -42,6 +42,8 @@ export function order(id = "order-1", status: OrderOutput["status"] = "PLACED"):
     delivered_by: "2026-12-24T19:41:00.000Z",
     cancelled_at: null,
     timeline: [{ status: "PLACED", at: "2026-12-24T19:06:00.000Z" }],
+    demo_speed: 1,
+    demo_note: null,
   };
 }
 

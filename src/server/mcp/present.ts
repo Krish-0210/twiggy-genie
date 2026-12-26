@@ -285,13 +285,16 @@ export function toOrderOutput(order: OrderJson): OrderOutput {
     delivered_by: order.delivered_by,
     cancelled_at: order.cancelled_at,
     timeline: order.timeline.map((stage) => ({ status: stage.status, at: stage.at })),
+    demo_speed: order.demo_speed,
+    demo_note: order.demo_note,
   };
 }
 
 export function orderText(output: OrderOutput): string {
   const cancel = output.can_cancel ? "It can still be cancelled." : "It can no longer be cancelled.";
+  const demo = output.demo_note === null ? "" : `\n${output.demo_note}`;
   return (
     `Order ${output.order_id} from ${output.restaurant.name}: ${output.status}. ` +
-    `Total ${formatRupees(output.total)}. Promised by ${output.delivered_by}.\n${cancel}`
+    `Total ${formatRupees(output.total)}. Promised by ${output.delivered_by}.\n${cancel}${demo}`
   );
 }

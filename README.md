@@ -1464,9 +1464,13 @@ Auth required. `{id}` is the order's uuid. A malformed id gives 400. An unknown 
     { "status": "PREPARING", "at": "2026-12-24T10:05:12.000Z" },
     { "status": "OUT_FOR_DELIVERY", "at": "2026-12-24T10:17:48.000Z" },
     { "status": "DELIVERED", "at": "2026-12-24T10:29:00.000Z" }
-  ]
+  ],
+  "demo_speed": 1,
+  "demo_note": null
 }
 ```
+
+`demo_speed` is `ORDER_STATUS_SPEEDUP` (1 is real time). Above 1, `demo_note` is a sentence that says why `delivered_by` is earlier than the promised minutes; it is null at 1. The MCP tools `place_order`, `track_order` and `cancel_order` return both fields too.
 
 `status` is one of `PLACED`, `ACCEPTED`, `PREPARING`, `OUT_FOR_DELIVERY`, `DELIVERED`, `CANCELLED`. `timeline` gives the time each stage starts, `delivered_by` is the promised delivery time, and `can_cancel` says whether the order can still be cancelled.
 

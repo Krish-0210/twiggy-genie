@@ -6,6 +6,7 @@ import {
   OUT_FOR_DELIVERY_AT_PERCENT_OF_ETA,
   PREPARING_AT_PERCENT_OF_ETA,
   canCancel,
+  demoNote,
   orderStatus,
   stageStartOffsetMs,
   stageTimeline,
@@ -139,5 +140,17 @@ describe("canCancel", () => {
     for (const status of ORDER_STATUSES) {
       expect(canCancel(status)).toBe(status === "PLACED" || status === "ACCEPTED");
     }
+  });
+});
+
+describe("demoNote", () => {
+  it("is null in real time", () => {
+    expect(demoNote(1, 35)).toBeNull();
+  });
+
+  it("names the speed and the promised minutes", () => {
+    expect(demoNote(10, 35)).toBe(
+      "Demo speed: this order moves 10x faster than real time, so delivered_by is earlier than the promised 35 minutes.",
+    );
   });
 });

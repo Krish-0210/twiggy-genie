@@ -162,6 +162,8 @@ const orderResult: OrderResult = {
   delivered_by: "2026-12-24T10:32:00.000Z",
   cancelled_at: null,
   timeline: [{ status: "PLACED", at: "2026-12-24T10:00:00.000Z" }],
+  demo_speed: 1,
+  demo_note: null,
 };
 
 function expectClean(value: unknown): void {
@@ -368,5 +370,13 @@ describe("order", () => {
       toOrderOutput({ ...orderResult, status: "CANCELLED", can_cancel: false, cancelled_at: "2026-12-24T10:01:00.000Z" }),
     );
     expect(cancelled).toContain("It can no longer be cancelled.");
+  });
+
+  test("with the demo speed-up, the output carries the note and the text ends with it", () => {
+    const note =
+      "Demo speed: this order moves 10x faster than real time, so delivered_by is earlier than the promised 32 minutes.";
+    const output = toOrderOutput({ ...orderResult, demo_speed: 10, demo_note: note });
+    expect(orderOutputSchema.parse(output)).toMatchObject({ demo_speed: 10, demo_note: note });
+    expect(orderText(output)).toBe(`${orderText(toOrderOutput(orderResult))}\n${note}`);
   });
 });

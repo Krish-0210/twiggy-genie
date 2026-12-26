@@ -46,6 +46,8 @@ export const ORDER: OrderOutput = {
   delivered_by: "2026-12-24T10:30:00.000Z",
   cancelled_at: null,
   timeline: [],
+  demo_speed: 1,
+  demo_note: null,
 };
 
 export const ok = (data: unknown): CallResult => ({ kind: "ok", data });

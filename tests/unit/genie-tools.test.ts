@@ -59,6 +59,8 @@ const ORDER: OrderOutput = {
   delivered_by: "2026-12-24T10:30:00.000Z",
   cancelled_at: null,
   timeline: [],
+  demo_speed: 1,
+  demo_note: null,
 };
 
 const PREVIEWED: GateState = { preview: { id: "c1", turn: 1, highValueAskedTurn: null, details: PREVIEW }, uncertain: null };

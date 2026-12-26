@@ -3,7 +3,7 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb, type DbOrTransaction } from "@/server/db";
 import { orderItems, orders, restaurants, type Order, type OrderItem } from "@/server/db/schema";
-import { canCancel, orderStatus, stageTimeline } from "@/server/domain/order-status";
+import { canCancel, demoNote, orderStatus, stageTimeline } from "@/server/domain/order-status";
 import { lineTotal } from "@/server/domain/pricing";
 import { getEnv } from "@/server/env";
 import { refuse } from "@/server/errors";
@@ -57,6 +57,9 @@ export function toOrderJson(
     delivered_by: timeline[timeline.length - 1].at,
     cancelled_at: order.cancelledAt ? order.cancelledAt.toISOString() : null,
     timeline,
+    // 1 is real time. Above 1, demo_note explains the early delivered_by.
+    demo_speed: speedup,
+    demo_note: demoNote(speedup, order.etaMinutes),
   };
 }
 

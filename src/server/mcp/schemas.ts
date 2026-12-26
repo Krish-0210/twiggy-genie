@@ -263,6 +263,8 @@ export const orderOutputSchema = z.object({
   delivered_by: z.string(),
   cancelled_at: z.string().nullable(),
   timeline: z.array(z.object({ status: z.enum(ORDER_STATUSES), at: z.string() })),
+  demo_speed: z.number().int(),
+  demo_note: z.string().nullable(),
 });
 
 export type DishOutput = z.output<typeof dishOutput>;
