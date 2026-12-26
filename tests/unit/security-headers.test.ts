@@ -16,9 +16,9 @@ describe("security headers", () => {
     expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(headers.get("X-Frame-Options")).toBe("DENY");
     expect(headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
-    // The profile page needs the location.
+    // The profile page needs the location, and the chat needs the microphone.
     expect(headers.get("Permissions-Policy")).toBe(
-      "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)",
+      "camera=(), microphone=(self), payment=(), usb=(), geolocation=(self)",
     );
   });
 

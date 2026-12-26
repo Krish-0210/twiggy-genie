@@ -5,8 +5,9 @@ const SECURITY_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // The profile page asks for the location, so geolocation stays allowed for our own pages.
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)" },
+  // The profile page asks for the location, and the chat listens to spoken messages.
+  // Both are allowed for our own pages only.
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), payment=(), usb=(), geolocation=(self)" },
 ];
 
 // 'unsafe-inline': the pages are prerendered, so their inline scripts (our boot script and Next's
