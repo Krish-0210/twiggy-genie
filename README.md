@@ -70,7 +70,7 @@ The first four rows are close to what was [tried with real Gemini on the screen]
 
 The pot on the landing page is made by our own code; no model is downloaded. A still picture of the same scene (1200x1400, about 140 KB) stands in its place until the live pot is ready, and stays with reduced motion, with animations off or without WebGL.
 
-**Animations and sound.** The footer button says **Animations: on** or **Animations: off**. Without a choice of your own, the system setting decides, so reduced motion starts the page still. Your choice is kept in this browser. The opening plays once per browser session, on the first load of `/` without a `#` part in the address. Later loads in that session, and a page opened at `#apps`, show the resting page at once. The tune is off by default. Turn it on with the sound button in the header or with **Play the tune** near the end of the page. The choice is kept for the session.
+**Animations and sound.** The footer button says **Animations: on** or **Animations: off**. Without a choice of your own, the system setting decides, so reduced motion starts the page still. Your choice is kept in this browser. The opening plays only on the first load of a browser session, and not when that load has a `#` part in the address (`/#apps`). Later loads show the resting page at once. The tune is off by default. Turn it on with the sound button in the header or with **Play the tune** near the end of the page. The choice is kept for the session.
 
 Measured on 26 December 2026 with a production build in Chrome, on a laptop with an Intel UHD graphics chip (and a screen that can show more than 60 frames a second):
 
@@ -1409,7 +1409,7 @@ There are no fixed test accounts. Create one on the sign up screen (`/signup`) a
 - Unit, integration and MCP tests together: `npm run test:all`.
 - No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
-Last full run, 26 December 2026, all passed: 1082 unit, 291 integration, 288 MCP and 4 browser tests, with typecheck, lint and build clean.
+Last full run, 26 December 2026, all passed: 1095 unit, 291 integration, 288 MCP and 4 browser tests, with typecheck, lint and build clean.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
