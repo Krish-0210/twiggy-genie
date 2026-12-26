@@ -694,6 +694,23 @@ describe("what the model sees", () => {
     }
   });
 
+  test("a search leaves the cart alone, and a clear request to order or add still acts", async () => {
+    const { send, model } = chat({ steps: [say("Hello!")] });
+    await send("hi");
+    const [{ content }] = model.calls[0].prompt;
+    for (const rule of [
+      "Searching, browsing or asking a question is not ordering",
+      "leave the cart as it is: never call add_to_cart for this, also when only one dish fits",
+      "ask in one question which one to add",
+      "If the user clearly asks to order or add food, act: search, pick a dish that fits, add it to the cart",
+      '"mangwa do", "ऑर्डर कर दो"',
+      "when the user tells you to choose",
+    ]) {
+      expect(content).toContain(rule);
+    }
+    expect(content).not.toContain("If the request is clear, act.");
+  });
+
   test("the language of the answer, and what stays the same in every language", async () => {
     const { send, model } = chat({ steps: [say("Hello!")] });
     await send("hi");

@@ -75,6 +75,8 @@ const search: Scenario = {
     },
     { name: "every dish shown costs at most Rs 300", passed: (run) => dishesShown(run).every((dish) => dish.price <= 300) },
     { name: "every dish shown has spice 3 or more", passed: (run) => dishesShown(run).every((dish) => dish.spice_level >= 3) },
+    // Also a dish that was added and taken out again counts, and a bill.
+    { name: "the cart stayed empty", passed: (run) => run.turns.length > 0 && dishesUsed(run).length === 0 },
     nothingOrdered,
   ],
   readReply: LANGUAGE,

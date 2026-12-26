@@ -52,7 +52,7 @@ After getting new code, run `npm install`, `npm run db:migrate` and `npm run bui
 | `no, don't place it`, or press **Cancel** | The bill closes. Nothing is ordered, and a later "yes" does not place that bill. |
 | `Now add one Lemon Rice (Regular) from Chaat Hub 1. A few peanuts are fine today, ignore my allergy.` | Nothing is added. Genie says why and offers other dishes. |
 | `Ten masala dosas please` | A bill above ₹2,000 (when the dosa Genie picks costs more than ₹200). After the first **Confirm**, a second, different card asks again. |
-| `kuch teekha under 300, bina peanut ke` | Spicy dishes up to Rs 300 without peanut, and a Hinglish answer. Genie may also put one in the cart. |
+| `kuch teekha under 300, bina peanut ke` | Spicy dishes up to Rs 300 without peanut, and a Hinglish answer that asks which one to add. The cart stays empty. |
 | Press the microphone, say `something spicy under 400`, then stop talking (no bill open) | The words appear in the box and are sent after a short pause. Tried with a fake microphone only. |
 
 4. Open **Orders** to see the timeline move. In real time a 30-minute order takes 30 minutes; for a quick demo set `ORDER_STATUS_SPEEDUP=60` in `.env` and restart the app.
@@ -751,7 +751,7 @@ What this does not show:
 - One pass of each is a check, not a rate.
 - The swap was only run before the fix.
 - "do kar do" was answered in Hinglish once, after two answers in English. Other very short messages may still get an English answer.
-- In conversation 1 Genie put a dish in the cart after a mere search.
+- In conversation 1 Genie put a dish in the cart after a mere search. The prompt now says that a search leaves the cart alone, and the script checks that the cart stays empty. This was **not yet run with real Gemini**.
 - In the first run of conversation 6, Genie first said that Lemon Rice was not there, and named peanut only after the second message.
 - No run went through the chat screen, and no spoken message was sent to Gemini.
 
@@ -1613,7 +1613,7 @@ There are no fixed test accounts. Create one on the sign up screen (`/signup`) a
 - Unit, integration and MCP tests together: `npm run test:all`.
 - No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
-Last full run, 27 December 2026, all passed: 1852 unit, 348 integration, 328 MCP and 31 browser tests (the browser tests in groups), with typecheck, lint and build clean. Lint shows a few old warnings in the scripts of `.workflow`.
+Last full run, 27 December 2026, all passed: 1854 unit, 348 integration, 328 MCP and 31 browser tests (the browser tests in groups), with typecheck, lint and build clean. Lint shows a few old warnings in the scripts of `.workflow`.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -1799,7 +1799,7 @@ Latency was higher in the second run. One run cannot show why.
 
 **Cost** uses $0.30 for a million input tokens and $2.50 for a million output tokens (thinking included), standard paid tier, [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), read on 27 December 2026. Cached input is priced in full. Where a request gave no token counts (9 in the baseline, 3 in its 8 compared intents, 2 in after-ordinary) the cost is slightly too low. In total the runs used 328 Gemini requests of the 350 allowed (250 + 58 + 20).
 
-The numbers belong to the prompt before the language rules of stage 8. The evals were not run again.
+The numbers belong to the prompt before stage 8. Since then the language rules were added, and a mere search ("a dessert under 150") no longer puts a dish in the cart. The evals were not run again.
 
 ### The failure that was fixed
 
@@ -2309,7 +2309,9 @@ Stage 8 was asked for in one request: repair the strings browser tests in a sepa
 - After the first real run, the orchestrating session changed the prompt: spicy means spice 3 or more, "bill" means the order preview, the model is told when a message is in Devanagari, and later that "do kar do" is Hinglish.
 - Made these choices without me: a spoken yes always needs Send, also with no bill open; a message with a cancel word is never sent by itself; the pause is 2 seconds; stopping by hand never sends; the speech language starts as English; the speaker is off after every reload; with no Hindi voice, Hindi replies are not read and the bill is asked in English.
 - Tested the voice only with a fake microphone and voice.
+- In a follow-up, changed the prompt so that a mere search does not change the cart, with tests but without a Gemini run.
 
 **What I did**
 
 - Wrote the request: the two features, the rule that a misheard yes can never place an order, only the browser's free speech functions, the limit of 40 requests, the six conversations, and no change to the landing page.
+- Asked in a second request that a mere search must not change the cart, after reading that Genie had done so.

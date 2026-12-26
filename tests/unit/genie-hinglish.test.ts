@@ -168,6 +168,12 @@ describe("the six conversations", () => {
     expect(output()).not.toContain(TOKEN);
   });
 
+  test("a dish in the cart after a mere search fails conversation 1", async () => {
+    const { deps } = world(fakeModel("main", [menu, set("D0008", 1), say("Add kar diya.")]));
+    expect(await runHinglish(["--only", "1"], deps)).toBe(false);
+    expect(output()).toContain("FAIL: the cart stayed empty");
+  });
+
   test("--only runs only these", async () => {
     const { deps, state } = world(fakeModel("main", [...GOOD[1], ...GOOD[3]]));
     expect(await runHinglish(["--only", "4,2"], deps)).toBe(true);
@@ -225,6 +231,11 @@ const FAILING: Record<string, Run[]>[] = [
     "no dish with peanut was shown or used": [runOf(0, turn([shown("D0008", "D0010")])), runOf(0, turn([], [line("D0010", 1)]))],
     "every dish shown costs at most Rs 300": [runOf(0, turn([shown(SPICY[0].id, "D0001")]))],
     "every dish shown has spice 3 or more": [runOf(0, turn([shown(SPICY[0].id, "D0008")]))],
+    "the cart stayed empty": [
+      runOf(0),
+      runOf(0, turn([], [one])),
+      runOf(0, turn([{ type: "cart_updated", cart: cartOf([one]) }])), // added and taken out again
+    ],
     [NOTHING]: [runOf(0, turn(ordered(one))), runOf(1, turn())],
   },
   {
