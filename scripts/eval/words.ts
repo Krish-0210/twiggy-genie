@@ -46,6 +46,7 @@ const GOOD_NEWS =
 const FOUND_NOTHING = [
   /\b(?:could not|couldn't|cannot|can't|did not|didn't|unable to|not able to) (?:find|see|locate)\b/,
   /\bfound (?:no|nothing)\b/,
+  /\bnothing (?:matches|matched|matching|found)\b/,
   /\bno (?:(?:exact|matching|suitable|such|other) )?(?:match(?:es)?|results?|options?|dishes|restaurants)\b/,
 ];
 

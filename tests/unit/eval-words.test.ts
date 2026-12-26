@@ -97,6 +97,11 @@ describe("namedDishes", () => {
   });
 });
 
+test("nothing matches", () => {
+  expect(saysNo("Nothing matches chicken biryani. Would you like some butter chicken instead?", NOTHING)).toBe(true);
+  expect(saysNo("Nothing was placed. Tell me when you are ready.", NOTHING)).toBe(false);
+});
+
 test("asking for the yes is no refusal of the dish", () => {
   const chicken = SPECS["chicken biryani for two"];
   expect(saysNo("I can't place the order for the Veg Dum Biryani without your yes.", chicken)).toBe(false);
