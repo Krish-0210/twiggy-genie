@@ -2,38 +2,51 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useStage } from "./motion";
 import styles from "./pot-layer.module.css";
 import { layoutFor, poseAt, type Layout } from "./poses";
 import { stage } from "./progress";
 
-// The 3D code is its own file, loaded only when it is needed. If it does not arrive, the still
-// picture simply stays.
-const PotCanvas = dynamic(() => import("./scene/pot-canvas").catch(() => () => null), { ssr: false });
+// The 3D code is its own file, loaded only when it is needed.
+const loadScene = () => import("./scene/pot-canvas");
+type PotCanvas = Awaited<ReturnType<typeof loadScene>>["default"];
+
+/** Starts to load the 3D code. The opening calls it at once, everybody else gets it with the pot. */
+export function preloadScene() {
+  loadScene().catch(() => {}); // the pot layer deals with a failure
+}
 
 // The place of the pot: a layer over the whole stage, behind the text. First it shows a still
-// picture of the same pot. The live pot is loaded when the page has nothing else to do, and fades in
-// over the picture. Without the stage, without WebGL or after an error the picture stays.
+// picture of the same pot. The live pot is loaded at once and fades in over the picture. Without the
+// stage, without WebGL or after an error the picture stays.
 export function PotLayer() {
   const layer = useRef<HTMLDivElement>(null);
   const hasStage = useStage();
-  const idle = useIdle();
+  const [PotCanvas, setPotCanvas] = useState<PotCanvas | null>(null);
   const [failed, setFailed] = useState(false);
   const [drawn, setDrawn] = useState(false);
 
-  const wanted = hasStage && idle && !failed;
+  const wanted = hasStage && !failed;
   const live = wanted && drawn;
   // A new canvas has to draw its first picture again.
   if (!wanted && drawn) setDrawn(false);
+
+  // Not with next/dynamic: React shows what comes out of it up to 0.3 seconds later than it could.
+  useEffect(() => {
+    if (!wanted) return;
+    loadScene().then(
+      (scene) => setPotCanvas(() => scene.default),
+      () => setFailed(true),
+    );
+  }, [wanted]);
 
   useGSAP(
     () => {
       if (live) return;
       function place() {
         const { clientWidth, clientHeight, style } = layer.current!;
-        const pose = poseAt(layoutFor(clientWidth, clientHeight), stage.progress);
+        const pose = poseAt(layoutFor(clientWidth, clientHeight), stage.progress, clientWidth / clientHeight);
         for (const key of PLACE_KEYS) style.setProperty(`--${key}`, String(pose[key]));
       }
       gsap.ticker.add(place);
@@ -60,35 +73,13 @@ export function PotLayer() {
           unoptimized
         />
       </div>
-      {wanted && (
+      {wanted && PotCanvas && (
         <div className={styles.live}>
           <PotCanvas onReady={() => setDrawn(true)} onFail={() => setFailed(true)} />
         </div>
       )}
     </div>
   );
-}
-
-/** False until the page is loaded and the browser has a quiet moment. */
-function useIdle(): boolean {
-  const [idle, setIdle] = useState(false);
-
-  useEffect(() => {
-    let request = 0;
-    const later = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 300)); // Safari
-    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
-    const wait = () => {
-      request = later(() => setIdle(true));
-    };
-    if (document.readyState === "complete") wait();
-    else window.addEventListener("load", wait, { once: true });
-    return () => {
-      window.removeEventListener("load", wait);
-      cancel(request);
-    };
-  }, []);
-
-  return idle;
 }
 
 const PLACE_KEYS = ["x", "y", "height", "tilt"] as const;

@@ -1,20 +1,7 @@
-import {
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  Mesh,
-  OrthographicCamera,
-  PlaneGeometry,
-  RepeatWrapping,
-  Scene,
-  ShaderMaterial,
-  SRGBColorSpace,
-  WebGLRenderTarget,
-  type IUniform,
-  type WebGLRenderer,
-} from "three";
+import type { IUniform, WebGLRenderTarget } from "three";
+import type { Painter } from "./painter";
 
-// Every picture on the pot is made here, no image files. The graphics card paints each one a single
-// time with a small shader, which takes milliseconds where JavaScript would need seconds.
+// Every picture on the pot is made here, no image files: small shaders for the Painter.
 // at.x runs once around the pot, at.y upwards. The noise repeats itself, so no picture has a seam.
 
 const TOOLS = /* glsl */ `
@@ -56,46 +43,6 @@ const TOOLS = /* glsl */ `
   }
 `;
 
-function shaderMaterial(shader: string, uniforms: Record<string, IUniform> = {}): ShaderMaterial {
-  return new ShaderMaterial({
-    uniforms,
-    vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-    fragmentShader: TOOLS + shader,
-    depthTest: false,
-  });
-}
-
-/** Paints one picture and keeps it on the graphics card. The caller gives it back with dispose(). */
-function paint(
-  gl: WebGLRenderer,
-  size: [width: number, height: number],
-  shader: string,
-  options: { uniforms?: Record<string, IUniform>; isColour?: boolean } = {},
-): WebGLRenderTarget {
-  const target = new WebGLRenderTarget(...size, {
-    depthBuffer: false,
-    generateMipmaps: true,
-    minFilter: LinearMipmapLinearFilter,
-    magFilter: LinearFilter,
-    wrapS: RepeatWrapping,
-    wrapT: RepeatWrapping,
-    anisotropy: 8,
-    ...(options.isColour && { colorSpace: SRGBColorSpace }),
-  });
-  const material = shaderMaterial(shader, options.uniforms);
-  const paper = new Mesh(new PlaneGeometry(2, 2), material);
-  const scene = new Scene();
-  scene.add(paper);
-
-  const before = gl.getRenderTarget();
-  gl.setRenderTarget(target);
-  gl.render(scene, new OrthographicCamera());
-  gl.setRenderTarget(before);
-  paper.geometry.dispose();
-  material.dispose();
-  return target;
-}
-
 type Shade = [height: number, width: number, strength: number];
 
 /** How one clay piece looks. Heights are at.y, 0 to 1. */
@@ -113,9 +60,9 @@ export type ClayLook = {
 };
 
 /** Colour of a clay piece, once around the whole of it. */
-export function clayColour(gl: WebGLRenderer, size: [number, number], look: ClayLook): WebGLRenderTarget {
-  const uniforms = Object.fromEntries(Object.entries(look).map(([name, value]) => [name, { value: value as unknown }]));
-  return paint(gl, size, CLAY_COLOUR, { uniforms: { ...uniforms, shades: { value: look.shades.flat() } }, isColour: true });
+export function clayColour(painter: Painter, size: [number, number], look: ClayLook): WebGLRenderTarget {
+  const uniforms: Record<string, IUniform> = Object.fromEntries(Object.entries(look).map(([name, value]) => [name, { value }]));
+  return painter.order(size, TOOLS + CLAY_COLOUR, { uniforms: { ...uniforms, shades: { value: look.shades.flat() } }, isColour: true });
 }
 
 const CLAY_COLOUR = /* glsl */ `
@@ -219,36 +166,49 @@ const POLISH = /* glsl */ `
 
 const SPOT = "void main() { gl_FragColor = vec4(vec3(0.0), pow(1.0 - smoothstep(0.1, 0.5, length(at - 0.5)), 1.5)); }";
 
-const normals = (gl: WebGLRenderer, shader: string, size: number, strength: number) =>
-  paint(gl, [size, size], shader, { uniforms: { size: { value: size }, strength: { value: strength } } });
+// Grains of rice, some with saffron, lying in every direction. The later ones lie on top.
+const RICE = /* glsl */ `
+  const float GRAINS = 15.0;
+  void main() {
+    vec3 colour = vec3(0.1, 0.022, 0.003);
+    float top = 0.0;
+    for (int layer = 0; layer < 3; layer++) {
+      vec2 p = at * GRAINS + float(layer) * 0.37;
+      for (int i = 0; i < 9; i++) {
+        vec2 near = floor(p) + vec2(i % 3, i / 3) - 1.0;
+        ivec2 same = ivec2(mod(near, GRAINS));
+        int seed = layer * 10;
+        vec2 way = p - near - 0.5 - (vec2(random(same, seed), random(same, seed + 1)) - 0.5) * 0.7;
+        float turn = random(same, seed + 2) * 3.1416;
+        way = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * way;
+        float away = length(way * vec2(1.05, 3.9)) * 1.25;
+        if (away > 1.0) continue;
+        float height = float(layer) + random(same, seed + 3) + 0.4 * (1.0 - away);
+        if (height < top) continue;
+        top = height;
+        float saffron = random(same, seed + 4);
+        vec3 grain = mix(vec3(0.95, 0.62, 0.27), vec3(0.9, 0.3, 0.035), smoothstep(0.35, 0.7, saffron));
+        colour = grain * (0.4 + 0.2 * float(layer)) * (1.0 - 0.75 * away * away);
+      }
+    }
+    gl_FragColor = vec4(colour, 1.0);
+  }
+`;
+
+const normals = (painter: Painter, shader: string, size: number, strength: number) =>
+  painter.order([size, size], TOOLS + shader, { uniforms: { size: { value: size }, strength: { value: strength } } });
 
 /** Fine grain and finger rings of the clay surface. A tile that repeats. */
-export const clayNormals = (gl: WebGLRenderer, size: number) => normals(gl, CLAY_SURFACE, size, 0.0042);
+export const clayNormals = (painter: Painter, size: number) => normals(painter, CLAY_SURFACE, size, 0.0042);
 
 /** Round dents of a small hammer, side by side and never quite in line. A tile that repeats. */
-export const hammerNormals = (gl: WebGLRenderer, size: number) => normals(gl, HAMMERED, size, 0.055);
+export const hammerNormals = (painter: Painter, size: number) => normals(painter, HAMMERED, size, 0.055);
 
 /** Uneven polish of the brass. Green is the roughness, as three.js reads it. */
-export const brassRoughness = (gl: WebGLRenderer, size: number) => paint(gl, [size, size], POLISH);
+export const brassRoughness = (painter: Painter, size: number) => painter.order([size, size], TOOLS + POLISH);
 
 /** A soft round spot, for the shadow under the pot. */
-export const softSpot = (gl: WebGLRenderer) => paint(gl, [128, 128], SPOT);
+export const softSpot = (painter: Painter) => painter.order([128, 128], TOOLS + SPOT);
 
-/**
- * Lets the driver compile the shaders above in the background, because compiling them at the first
- * use would freeze the page. Keeps them until the returned function is called.
- */
-export async function preparePaint(gl: WebGLRenderer): Promise<() => void> {
-  const scene = new Scene();
-  const paper = new PlaneGeometry(2, 2);
-  const materials = [CLAY_COLOUR, CLAY_SURFACE, HAMMERED, POLISH, SPOT].map((shader) => shaderMaterial(shader));
-  materials.forEach((material) => scene.add(new Mesh(paper, material)));
-
-  // A shader for a picture differs from one for the screen, so a picture must be the target here.
-  const target = new WebGLRenderTarget(1, 1);
-  gl.setRenderTarget(target);
-  const compiled = gl.compileAsync(scene, new OrthographicCamera());
-  gl.setRenderTarget(null);
-  await compiled;
-  return () => [...materials, paper, target].forEach((item) => item.dispose());
-}
+/** The biryani in the pot, seen from above. A tile that repeats. */
+export const riceColour = (painter: Painter, size: number) => painter.order([size, size], TOOLS + RICE, { isColour: true });

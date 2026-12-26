@@ -1,32 +1,25 @@
 import { useEffect, useMemo, useRef } from "react";
-import { MathUtils, type Group } from "three";
+import { MathUtils, Vector3, type Group } from "three";
 import type { Pose } from "../poses";
+import { Sweep } from "./glow";
+import { Ember } from "./lights";
 import type { PotMaterials, Quality } from "./materials";
 import { useSafeFrame } from "./use-safe-frame";
-import { BAND_Y, LID_RADIUS, LID_Y, makeShapes, POT_HEIGHT, wallAt } from "./shapes";
+import { BAND_Y, GAP_SIDE, LID_RADIUS, LID_Y, lidAt, makeShapes, POT_HEIGHT, wallAt } from "./shapes";
 
-const { degToRad, lerp } = MathUtils;
-
-// The lid opens towards this side: to the viewer and a little to the right. It stays there when the
-// pot turns, so the mouth and the steam can always be seen.
-const GAP_SIDE = degToRad(32);
-
-// The lid turns around the edge opposite the gap. 0: a little open, 1: fully lifted.
-const LID_OPEN = { angle: degToRad(6.5), rise: 0.01, back: 0.03 };
-const LID_LIFTED = { angle: degToRad(24), rise: 0.42, back: 0.12 };
+const { degToRad } = MathUtils;
 
 // Two handles on opposite sides. In the hero one of them shows its ring, left of the middle.
 const HANDLES = [degToRad(-42), degToRad(138)];
 
-/** Where steam leaves the pot: the middle of the gap under the lid, in the coordinates of <Pot>.
- *  It does not move when the pot turns. */
-export const STEAM_START: [number, number, number] = [
-  Math.sin(GAP_SIDE) * 0.66,
-  LID_Y + 0.05 - POT_HEIGHT / 2,
-  Math.cos(GAP_SIDE) * 0.66,
-];
+// Steam leaves in the middle of the gap under the lid, and with an open lid from the middle of the rice.
+const FROM_GAP = new Vector3(Math.sin(GAP_SIDE) * 0.66, LID_Y + 0.05 - POT_HEIGHT / 2, Math.cos(GAP_SIDE) * 0.66);
+const FROM_MOUTH = new Vector3(0, LID_Y - 0.2 - POT_HEIGHT / 2, 0);
 
-type PotProps = { quality: Quality; materials: PotMaterials; readPose: () => Pick<Pose, "turn" | "lid"> };
+/** Where steam leaves the pot, in the coordinates of <Pot>. It does not move when the pot turns. */
+export const steamStart = (lid: number) => new Vector3().lerpVectors(FROM_GAP, FROM_MOUTH, MathUtils.smoothstep(lid, 0, 0.6));
+
+type PotProps = { quality: Quality; materials: PotMaterials; readPose: () => Pose };
 
 /** The handi. Its middle is at 0, 0, 0 and its closed height is POT_HEIGHT. */
 export function Pot({ quality, materials, readPose }: PotProps) {
@@ -36,24 +29,31 @@ export function Pot({ quality, materials, readPose }: PotProps) {
   const lid = useRef<Group>(null);
   const lidTurn = useRef<Group>(null);
 
+  const brassRings = useMemo(() => [shapes.lip, shapes.collarEdge, shapes.bandHigh, shapes.bandLow], [shapes]);
+
   // Geometry made here, and not by JSX, must be given back by hand.
   useEffect(() => () => Object.values(shapes).forEach((shape) => shape.dispose()), [shapes]);
 
   useSafeFrame(() => {
     if (!pot.current || !lid.current || !lidTurn.current) return;
-    const { turn, lid: open } = readPose();
-    pot.current.rotation.y = turn;
-    lidTurn.current.rotation.y = turn;
-    lid.current.rotation.x = -lerp(LID_OPEN.angle, LID_LIFTED.angle, open);
-    lid.current.position.y = LID_Y + lerp(LID_OPEN.rise, LID_LIFTED.rise, open);
-    lid.current.position.z = -LID_RADIUS - lerp(LID_OPEN.back, LID_LIFTED.back, open);
+    const { turn, orbit, lid: open, glow } = readPose();
+    // For the camera, going around the pot looks the same as a pot that turns.
+    pot.current.rotation.y = turn + orbit;
+    lidTurn.current.rotation.y = turn + orbit;
+    materials.inside.color.setScalar(3 * glow);
+    materials.food.color.setScalar(1.5 * glow);
+    const { angle, y, z } = lidAt(open);
+    lid.current.rotation.x = -angle;
+    lid.current.position.set(0, y, z);
   });
 
   return (
     <group position-y={-POT_HEIGHT / 2}>
+      <Ember readPose={readPose} />
       <group ref={pot}>
         <mesh geometry={shapes.body} material={materials.clay} castShadow receiveShadow />
         <mesh geometry={shapes.inside} material={materials.inside} />
+        <mesh geometry={shapes.food} material={materials.food} />
         <mesh geometry={shapes.collar} material={materials.hammeredBrass} receiveShadow />
         <mesh geometry={shapes.collarEdge} material={materials.brass} receiveShadow />
         <mesh geometry={shapes.lip} material={materials.brass} castShadow receiveShadow />
@@ -65,8 +65,10 @@ export function Pot({ quality, materials, readPose }: PotProps) {
         ))}
       </group>
 
+      <Sweep shapes={brassRings} />
+
       {/* The table is not drawn, only the soft shadow on it. */}
-      <mesh material={materials.shadow} rotation-x={-Math.PI / 2} position-y={-0.01} scale={2.3} renderOrder={-1}>
+      <mesh material={materials.shadow} rotation-x={-Math.PI / 2} position-y={-0.01} scale={2} renderOrder={-1}>
         <planeGeometry />
       </mesh>
 
@@ -74,7 +76,7 @@ export function Pot({ quality, materials, readPose }: PotProps) {
         <group ref={lid}>
           <group ref={lidTurn} position-z={LID_RADIUS}>
             <mesh geometry={shapes.lid} material={materials.lidClay} castShadow receiveShadow />
-            <mesh geometry={shapes.lidInside} material={materials.inside} />
+            <mesh geometry={shapes.lidInside} material={materials.lidClay} />
             <mesh geometry={shapes.lidEdge} material={materials.brass} castShadow receiveShadow />
             <mesh geometry={shapes.knob} material={materials.brass} castShadow receiveShadow />
           </group>

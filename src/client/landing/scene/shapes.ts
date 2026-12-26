@@ -1,9 +1,10 @@
-import { BufferAttribute, BufferGeometry, LatheGeometry, SplineCurve, Vector2 } from "three";
+import { BufferAttribute, BufferGeometry, LatheGeometry, MathUtils, SplineCurve, Vector2 } from "three";
 
 // All measures of the pot in one place. One unit is the largest radius of the belly, y = 0 is the
 // ground under the pot. Every round part is a profile line turned around the y axis.
 
 const LIP_Y = 1.36;
+export const MOUTH_Y = LIP_Y;
 export const LID_Y = 1.345; // the edge of the closed lid, just inside the flared rim
 export const LID_RADIUS = 0.8;
 const LID_DOME = 0.34;
@@ -14,6 +15,21 @@ export const POT_HEIGHT = LID_Y + LID_DOME + KNOB_HEIGHT;
 /** Where the handles sit: in the middle of the hammered band on the shoulder. */
 export const BAND_Y = 0.9;
 const BAND_HALF = 0.085;
+
+/** The lid opens towards this side: to the viewer and a little to the right. It stays there when the pot
+ *  turns, so the mouth and the steam can always be seen. */
+export const GAP_SIDE = MathUtils.degToRad(32);
+
+/** The edge of the lid opposite the gap, around which it turns. `open` 0: a little open. 1: the lid
+ *  stands behind the mouth. z is the way to the gap. */
+export function lidAt(open: number): { angle: number; y: number; z: number } {
+  const { degToRad, lerp } = MathUtils;
+  return {
+    angle: degToRad(lerp(6.5, 60, open)),
+    y: LID_Y + lerp(0.01, 0.14, open),
+    z: -LID_RADIUS - lerp(0.03, 0.16, open),
+  };
+}
 
 type Point = [radius: number, y: number];
 
@@ -82,7 +98,7 @@ function glowing(geometry: LatheGeometry, strengthAt: (y: number) => number): La
 }
 
 export type PotShapes = Record<
-  "body" | "inside" | "collar" | "collarEdge" | "lip" | "band" | "bandLow" | "bandHigh" | "lid" | "lidInside" | "lidEdge" | "knob",
+  "body" | "inside" | "food" | "collar" | "collarEdge" | "lip" | "band" | "bandLow" | "bandHigh" | "lid" | "lidInside" | "lidEdge" | "knob",
   BufferGeometry
 >;
 
@@ -125,12 +141,9 @@ export function makeShapes(around: number, up: number): PotShapes {
     [0.0, LID_DOME], [0.2, LID_DOME - 0.012], [0.42, 0.268], [0.6, 0.17], [0.7, 0.085], [0.735, 0.03],
   ];
   const lid = lathe(smooth(dome, Math.round(up / 2)).reverse(), around);
-  const lidInside = glowing(
-    lathe(
-      smooth([[0.0, LID_DOME - 0.06], [0.2, LID_DOME - 0.075], [0.4, 0.21], [0.56, 0.115], [0.66, 0.02], [0.7, -0.012]], 24),
-      around,
-    ),
-    (y) => 0.15 + y * 1.2,
+  const lidInside = lathe(
+    smooth([[0.0, LID_DOME - 0.06], [0.2, LID_DOME - 0.075], [0.4, 0.21], [0.56, 0.115], [0.66, 0.02], [0.7, -0.012]], 24),
+    around,
   );
   const lidEdge = lathe(
     [
@@ -155,5 +168,17 @@ export function makeShapes(around: number, up: number): PotShapes {
     Math.round(around / 2),
   );
 
-  return { body, inside, collar, collarEdge, lip, band, bandLow, bandHigh, lid, lidInside, lidEdge, knob };
+  // The rice in the pot: a low hill that ends in the wall. It glows, most of all in the middle.
+  const food = lathe(smooth([[0.78, 0.92], [0.6, 0.97], [0.3, 1.02], [0.0, 1.035]], 16), around);
+  const place = food.getAttribute("position");
+  const flatUv = food.getAttribute("uv"); // the picture lies on it like a cloth
+  const light = new Float32Array(place.count * 3);
+  for (let i = 0; i < place.count; i++) {
+    flatUv.setXY(i, place.getX(i) * 1.3, place.getZ(i) * 1.3);
+    const inwards = 1 - Math.hypot(place.getX(i), place.getZ(i)) / 0.78;
+    light.set([0.3 + 1.1 * inwards, 0.16 + 1.15 * inwards, 0.08 + 1.1 * inwards], i * 3); // embers at the wall
+  }
+  food.setAttribute("color", new BufferAttribute(light, 3));
+
+  return { body, inside, food, collar, collarEdge, lip, band, bandLow, bandHigh, lid, lidInside, lidEdge, knob };
 }
