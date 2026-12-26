@@ -93,15 +93,17 @@ export function poseAt(layout: Layout, progress: number, aspect = DRAWN_FOR): Po
 
 /** Adds what the opening does right now. When it rests, the pose stays as it is. */
 export function applyOpening(pose: Pose): Pose {
-  const { lid, steam, light } = opening;
+  const { lid, steam, light, closer } = opening;
   return {
     ...pose,
+    height: pose.height * (1 + 0.12 * closer),
+    turn: pose.turn - 0.8 * closer,
     lid: pose.lid + lid,
     steam: pose.steam * steam,
     key: pose.key * light,
     rim: pose.rim * light,
     room: pose.room * light,
-    glow: Math.min(1, pose.glow * light + 0.7 * Math.max(0, lid)), // light spills out below the lid
+    glow: Math.min(1, pose.glow * light + 0.9 * Math.max(0, lid)), // light spills out below the lid
   };
 }
 

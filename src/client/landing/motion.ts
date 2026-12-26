@@ -10,7 +10,7 @@ export const MOTION_KEY = "twiggy-motion"; // in localStorage
 export const STILL_MEDIA = "(prefers-reduced-motion: reduce)";
 
 // The stage needs some height. The CSS files have the same rule.
-const STAGE_MEDIA = "(min-height: 540px)";
+export const STAGE_MEDIA = "(min-height: 540px)";
 
 const watchers = new Set<() => void>();
 let chosen: Motion | null = null; // the choice of this visit, if the browser refuses to save it

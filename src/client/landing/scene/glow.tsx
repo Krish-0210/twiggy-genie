@@ -52,10 +52,14 @@ export function Halo({ readPose }: { readPose: () => Pose }) {
 }
 
 const SWEEP_VERTEX = /* glsl */ `
+  uniform float top; // the height of the lip
   varying vec3 normalSeen;
-  varying float around; // 0..1 around the pot. It starts at the left, where the rim comes into view
+  varying float around; // 0 at the front, where the ember is, 1 at the back
+  varying float below; // 0 on the lip, 1 on the lowest ring
   void main() {
-    around = fract(atan(position.x, position.z) / 6.28318 + 0.3);
+    float back = 1.0 - abs(atan(position.x, position.z)) / 3.14159;
+    below = clamp((top - position.y) / 0.6, 0.0, 1.0);
+    around = 0.8 * (1.0 - back * back) + 0.2 * below; // the lower rings are a little later
     normalSeen = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -65,10 +69,12 @@ const SWEEP_FRAGMENT = /* glsl */ `
   uniform float dark;  // 1: only the ember lights the brass
   varying vec3 normalSeen;
   varying float around;
+  varying float below;
   void main() {
     float behind = sweep - around;
-    float lit = smoothstep(0.0, 0.02, behind);
-    float head = lit * exp(-behind * 16.0) * smoothstep(0.0, 0.06, sweep) * smoothstep(1.0, 0.85, sweep);
+    // A sharp edge runs along the lip. The lower rings only catch its light, so they start softly.
+    float lit = smoothstep(0.0, mix(0.03, 0.45, smoothstep(0.0, 0.2, below)), behind);
+    float head = lit * (1.0 - 0.8 * below) * exp(-behind * 16.0) * smoothstep(0.0, 0.06, sweep) * smoothstep(1.0, 0.85, sweep);
     vec3 n = normalize(normalSeen);
     float edge = pow(max(0.0, 0.5 + 0.5 * dot(n, normalize(vec3(-0.35, 0.75, 0.55)))), 7.0);
     vec3 brass = vec3(0.95, 0.5, 0.16) * (0.12 + 1.1 * edge);
@@ -85,7 +91,7 @@ export function Sweep({ shapes }: { shapes: BufferGeometry[] }) {
         ...ADDED,
         vertexShader: SWEEP_VERTEX,
         fragmentShader: SWEEP_FRAGMENT,
-        uniforms: { sweep: { value: 1 }, dark: { value: 0 } },
+        uniforms: { sweep: { value: 1 }, dark: { value: 0 }, top: { value: MOUTH_Y } },
         polygonOffset: true, // it lies on the brass
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,

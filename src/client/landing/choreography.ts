@@ -66,7 +66,8 @@ export function buildChoreography({ track, layout, showDemo }: Options) {
   sinkName(timeline);
   playDemos(timeline, showDemo);
   leaveStage(timeline, panels[3]);
-  shineAccent(granted).delay(0.6); // the word is there from the start, only the light passes once
+  // The word is there from the start and only the light passes. The opening writes it, light included.
+  if (!document.documentElement.dataset.opening) shineAccent(granted).delay(0.6);
 }
 
 function changeScenes(timeline: Timeline, panels: HTMLElement[], layout: Options["layout"]) {

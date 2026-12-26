@@ -59,7 +59,7 @@ export function PotLayer() {
     <div
       ref={layer}
       className={styles.layer}
-      style={{ ...heroPlace("wide"), ...heroPlace("narrow") }}
+      style={heroPlaces()}
       data-pot={live ? "live" : "still"}
     >
       <div className={styles.picture}>
@@ -74,18 +74,23 @@ export function PotLayer() {
         />
       </div>
       {wanted && PotCanvas && (
-        <div className={styles.live}>
+        <div className={styles.live} data-live>
           <PotCanvas onReady={() => setDrawn(true)} onFail={() => setFailed(true)} />
         </div>
       )}
+      <div aria-hidden="true" data-dark />
     </div>
   );
 }
 
 const PLACE_KEYS = ["x", "y", "height", "tilt"] as const;
 
-// The first place, in the HTML from the server: --wide-x and so on. The CSS chooses the layout, so
-// the pot stands right before any script has run.
+/**
+ * The first place, in the HTML from the server: --wide-x and so on. The CSS chooses the layout, so
+ * the pot stands right before any script has run.
+ */
+export const heroPlaces = () => ({ ...heroPlace("wide"), ...heroPlace("narrow") });
+
 function heroPlace(layout: Layout): CSSProperties {
   const pose = poseAt(layout, 0);
   return Object.fromEntries(PLACE_KEYS.map((key) => [`--${layout}-${key}`, pose[key]]));

@@ -1,0 +1,204 @@
+/*
+ * The opening of the landing page. Everything here needs <html data-opening>, which boot-script.tsx sets
+ * before the first paint and opening.tsx removes at the end. Without it nothing of this exists.
+ * Not a CSS module, because it is about parts of many components.
+ */
+
+.opening,
+[data-dark],
+[data-wordmark] [data-lit] {
+  display: none;
+}
+
+/* What is not there yet. The timeline shows it. */
+html[data-opening] :is([data-landing-header], [data-wordmark] [data-rise], [data-hero] [data-rise]),
+html[data-opening] [data-pot] img {
+  opacity: 0;
+}
+
+/* Nobody can click on a link that is not seen. */
+html[data-opening] :is([data-landing-header], [data-hero]) {
+  pointer-events: none;
+}
+
+/* With the keyboard one can already be there before the scripts are. */
+html[data-opening] :is([data-landing-header], [data-hero] [data-rise]):focus-within {
+  opacity: 1;
+}
+
+/* The live pot is still black when it comes, so nobody sees it come. */
+html[data-opening="waiting"] [data-live],
+html[data-opening="full"] [data-live] {
+  transition-duration: 200ms;
+}
+
+/* A letter in the light of the ember, over the letter in its own colour. */
+html[data-opening] [data-wordmark] [data-lit] {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+[data-lit]::after {
+  content: attr(data-lit);
+  background: linear-gradient(to top, var(--text), var(--caramel) 30%, var(--action) 75%);
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---- The ember ---- */
+
+.opening,
+[data-dark] {
+  --at-x: var(--narrow-x);
+  --at-y: var(--narrow-y);
+  --pot: calc(var(--narrow-height) * 100svh);
+}
+
+@media (min-width: 900px) and (min-aspect-ratio: 13/10) {
+  .opening,
+  [data-dark] {
+    --at-x: var(--wide-x);
+    --at-y: var(--wide-y);
+    --pot: calc(var(--wide-height) * 100svh);
+  }
+}
+
+html[data-opening] .opening {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 11; /* above the header */
+  display: block;
+  height: 100svh;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* A point at the front of the brass rim. */
+.opening-ember,
+html[data-opening="simple"] [data-dark] {
+  position: absolute;
+  top: calc(var(--at-y) * 100svh - 0.115 * var(--pot));
+  left: calc(var(--at-x) * 100%);
+}
+
+.opening-ember span {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.opening-glow {
+  inset: calc(-0.56 * var(--pot));
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--action) 42%, transparent), color-mix(in srgb, var(--action) 16%, transparent) 30%, color-mix(in srgb, var(--action) 4%, transparent) 62%, transparent);
+  animation: opening-breathe 1.3s ease-in-out infinite alternate;
+}
+
+.opening-core {
+  inset: -13px;
+  background: radial-gradient(closest-side, var(--text) 16%, var(--caramel) 38%, color-mix(in srgb, var(--action) 50%, transparent) 58%, transparent);
+  animation: opening-breathe 0.7s ease-in-out infinite alternate;
+}
+
+.opening-spark {
+  inset: -3.5px;
+  background: radial-gradient(closest-side, var(--text), var(--action) 50%, transparent);
+  opacity: 0;
+  animation: opening-rise 1.5s ease-out calc(var(--late) * 170ms) infinite;
+}
+
+/* Without 3D they fly out in the place of the spices. */
+html[data-opening="simple"] .opening-spark {
+  inset: -4px;
+  animation: opening-fly 1.7s var(--glide) calc(var(--late) * 28ms) both;
+}
+
+/* The dark over the still picture, with a hole where the ember is. The hole grows. */
+html[data-opening="simple"] [data-dark] {
+  display: block;
+  width: calc(3.2 * var(--pot));
+  height: calc(3.2 * var(--pot));
+  margin: calc(-1.6 * var(--pot)) 0 0 calc(-1.6 * var(--pot));
+  background: radial-gradient(closest-side, transparent 3%, color-mix(in srgb, var(--scene-1) 70%, transparent) 12%, var(--scene-1) 22%);
+  will-change: transform;
+}
+
+@keyframes opening-breathe {
+  from {
+    opacity: 0.72;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes opening-rise {
+  15% {
+    opacity: 0.9;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(calc(var(--fly-x) * 42px), calc(-60px - 40px * var(--fly-x) * var(--fly-x)));
+  }
+}
+
+@keyframes opening-fly {
+  10%,
+  45% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(calc(var(--fly-x) * var(--pot)), calc(var(--fly-y) * var(--pot)));
+  }
+}
+
+/* ---- Skip ---- */
+
+.opening-skip {
+  position: absolute;
+  top: calc((var(--header-height) - var(--control-height)) / 2);
+  right: calc(var(--edge) - var(--space-3));
+  min-height: var(--control-height);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--size-small);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.opening-skip:hover {
+  color: var(--text);
+}
+
+/* ---- If the scripts never come: after 4 seconds the page shows itself. ---- */
+
+html[data-opening="waiting"] {
+  --opening-safety: 4s; /* SAFETY in phases.ts */
+}
+
+html[data-opening="waiting"] :is([data-landing-header], [data-wordmark] [data-rise], [data-hero] [data-rise], [data-hero]),
+html[data-opening="waiting"] [data-pot] img {
+  animation: opening-show 400ms var(--opening-safety) forwards;
+}
+
+html[data-opening="waiting"] :is(.opening, [data-lit]) {
+  animation: opening-hide 400ms var(--opening-safety) forwards;
+}
+
+@keyframes opening-show {
+  to {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@keyframes opening-hide {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}

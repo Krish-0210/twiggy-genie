@@ -62,7 +62,7 @@ describe("the motion switch", () => {
 
 describe("the shared numbers", () => {
   it("rest exactly in the hero", () => {
-    expect(OPENING_AT_REST).toEqual({ sweep: 1, gather: 1, lid: 0, light: 1, steam: 1 });
+    expect(OPENING_AT_REST).toEqual({ sweep: 1, gather: 1, lid: 0, light: 1, steam: 1, closer: 0 });
     expect(opening).toEqual(OPENING_AT_REST);
   });
 });

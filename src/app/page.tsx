@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, Instrument_Serif } from "next/font/google";
 import { BootScript } from "@/client/landing/boot-script";
 import { CursorGlow } from "@/client/landing/cursor-glow";
 import { LandingHeader } from "@/client/landing/landing-header";
+import { Opening } from "@/client/landing/opening/opening";
 import { MovingRows } from "@/client/landing/rows/moving-rows";
 import { Apps } from "@/client/landing/sections/apps";
 import { Closing } from "@/client/landing/sections/closing";
@@ -26,6 +27,7 @@ export default function HomePage() {
   return (
     <div className={`${styles.page} ${display.variable} ${accent.variable}`} data-landing>
       <BootScript />
+      <Opening />
       <a href="#how" className={styles.skipLink}>
         Skip to how it works
       </a>

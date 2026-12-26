@@ -6,11 +6,12 @@ export const stage = { progress: 0 };
 
 /** When the opening is over or does not play: exactly the hero. */
 export const OPENING_AT_REST = {
-  sweep: 1, // the light along the brass rim: 0 before it starts, 1 all around
+  sweep: 1, // the light along the brass rims: 0 before it starts at the front, 1 all around
   gather: 1, // the spices: 0 at the edges of the screen, 1 around the pot
   lid: 0, // added to the lid of the pose
   light: 1, // of the scene
   steam: 1, // times the steam of the pose
+  closer: 0, // 1: the camera is nearer and a little around the pot
 };
 
 /** All 0..1. Written by the opening only. */

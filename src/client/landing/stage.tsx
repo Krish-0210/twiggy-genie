@@ -78,28 +78,33 @@ export function Stage({ headline }: { headline: ReactNode }) {
         <p className={styles.wordmark} data-wordmark aria-hidden="true">
           {LETTERS.map((letter, index) => (
             <span key={index} data-letter>
-              <span data-rise>{letter}</span>
+              <span data-rise>
+                {letter}
+                <span data-lit={letter} />
+              </span>
             </span>
           ))}
         </p>
         <PotLayer />
 
-        <section className={`${styles.panel} ${styles.hero}`} data-panel>
+        <section className={`${styles.panel} ${styles.hero}`} data-panel data-hero>
           {headline}
           <div className={styles.pitch}>
-            <p>
+            <p data-rise="text">
               <Brighten text="Tell Genie what you feel like eating. It finds the dish, checks it against your rules and waits for your yes." />
             </p>
             <Slide>
-              <div className={styles.links} data-links>
-                <Magnetic>
-                  <LinkButton href="/chat">
-                    <RollLabel>Ask Genie</RollLabel>
+              <div data-rise="links">
+                <div className={styles.links} data-links>
+                  <Magnetic>
+                    <LinkButton href="/chat">
+                      <RollLabel>Ask Genie</RollLabel>
+                    </LinkButton>
+                  </Magnetic>
+                  <LinkButton href="#how" variant="quiet" className={styles.more}>
+                    <RollLabel>How it works</RollLabel>
                   </LinkButton>
-                </Magnetic>
-                <LinkButton href="#how" variant="quiet" className={styles.more}>
-                  <RollLabel>How it works</RollLabel>
-                </LinkButton>
+                </div>
               </div>
             </Slide>
           </div>
