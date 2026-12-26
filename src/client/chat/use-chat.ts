@@ -98,7 +98,7 @@ export function useChat() {
       if (conversation === null) return;
       setFree();
       if (hadToWait) {
-        setAnnouncement(conversation.turns.at(-1)?.reply ?? "");
+        setAnnouncement(showRupeeSign(conversation.turns.at(-1)?.reply ?? ""));
         void loadCart(); // that reply may have changed it
       }
     }

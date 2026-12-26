@@ -471,6 +471,7 @@ describe("isClearNo", () => {
     ...["no, don't place it", "don’t place it", "dont place the order", "do not place it", "don't order it", "please don't"],
     ...["no, don't", "don't do it", "I don't want it", "no sorry", "don't confirm"],
     ...["mat karo", "rehne do", "nahi chahiye", "nahi bhai", "ji nahi", "nahi, rehne do", "order mat karo", "jaane do yaar"],
+    ...["nhi", "nhi bhai", "nhi chahiye", "nhi karna", "mat kro", "mat krna", "order mat kro", "cancel kro", "cancel krdo"],
     ...["ok cancel", "okay, no", "theek hai, rehne do"],
     ...["no 👎", "no 👎🏽", "no 🙏", "cancel :)", "nahi 😊"],
   ];
@@ -485,6 +486,7 @@ describe("isClearNo", () => {
     ...["don't place it yet", "not yet", "not sure", "wait", "no?", "nahi？", "why not", "cancel?", "no 🤔", "no 2"],
     // The opposite
     ...["don't cancel", "don't cancel it", "no, don't cancel", "do not cancel", "cancel mat karo", "cancel nahi karna"],
+    ...["cancel mat kro", "cancel mat krna", "cancel nhi karna", "nhi wala"],
     ...["don't stop", "kar do na", "ok na"],
     // Joined to something else
     ...["nobody", "none", "no/yes", "no👎naan", "cancellation", "know"],

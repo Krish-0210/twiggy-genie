@@ -257,6 +257,7 @@ const NO_PHRASES = [
   ...["don t do", "dont do", "do not do", "don t want", "dont want", "do not want"],
   ...["don t confirm", "dont confirm", "do not confirm"],
   ...["nahi", "nahin", "nahi chahiye", "nahin chahiye", "nahi karna", "nahin karna"],
+  ...["nhi", "nhi chahiye", "nhi karna", "mat kro", "mat krna", "place mat kro", "cancel kro", "cancel krdo"],
   ...["mat karo", "mat kariye", "mat karna", "mat kar", "place mat karo"],
   ...["rehne do", "rahne do", "rehne dijiye", "chhodo", "chhod do", "jaane do"],
   ...["cancel karo", "cancel kar do", "cancel kardo", "cancel kr do", "cancel kar dijiye"],
@@ -330,7 +331,7 @@ export function isClearNo(message: string): boolean {
 }
 
 // "don't cancel" and "cancel mat karo" ask us to go on.
-const DOUBLE_NO = /\b(don ?t|do not) (cancel|stop|leave|forget|skip)|\bcancel (mat|nahin?) kar/;
+const DOUBLE_NO = /\b(don ?t|do not) (cancel|stop|leave|forget|skip)|\bcancel (mat|nahin?|nhi) ka?r/;
 
 const THUMBS_DOWN = /👎[\u{1F3FB}-\u{1F3FF}\uFE0F]*/gu;
 
