@@ -24,7 +24,11 @@
   white-space: nowrap;
 }
 
-/* A letter turns in 3D around its own foot. */
+/* A letter turns in 3D. All letters are seen from the same point, so they belong to one space. */
+.wordmark {
+  perspective: 90vw;
+}
+
 .wordmark span {
   display: inline-block;
 }
@@ -53,6 +57,15 @@
   font-size: clamp(1.75rem, min(8.6vw, 5vh), 4.25rem);
   letter-spacing: -0.025em;
   line-height: 1.02;
+}
+
+/* The one accent word, as in the headline of the page. */
+.panel h2 em {
+  font-family: var(--font-accent), serif;
+  font-size: 1.16em;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 0.8;
 }
 
 .words {
@@ -86,7 +99,7 @@
 
 @media (min-width: 900px) {
   .panel h2 {
-    font-size: clamp(2rem, min(4.7vw, 8.4vh), 4.25rem);
+    font-size: clamp(2rem, min(5vw, 8.4vh), 5.5rem);
   }
 
   .hero,
@@ -132,7 +145,7 @@
   /* Narrow: the pot above, the text in the lower half. */
   :global(html[data-motion="on"]) .panel {
     position: absolute;
-    inset: 48svh 0 0;
+    inset: 50svh 0 0;
     grid-template-columns: minmax(0, 1fr);
     gap: clamp(12px, 2.4svh, 24px);
     align-content: start;

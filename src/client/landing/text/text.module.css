@@ -20,6 +20,11 @@
   clip-path: inset(-0.12em -0.12em -0.22em);
 }
 
+/* The same for a whole box, such as a row or a card. */
+:global(html[data-motion="on"]) .slide {
+  clip-path: inset(-10px -24px);
+}
+
 .accent {
   position: relative;
   display: inline-block;

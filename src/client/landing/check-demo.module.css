@@ -3,13 +3,24 @@
   color: var(--muted);
 }
 
+.row {
+  position: relative;
+}
+
+.line {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--control-line);
+  transform-origin: 0 0;
+}
+
 .check {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--space-1) var(--space-3);
   align-items: baseline;
   padding-block: clamp(6px, 1.5svh, 18px);
-  border-top: 1px solid var(--control-line);
 }
 
 .check h3 {

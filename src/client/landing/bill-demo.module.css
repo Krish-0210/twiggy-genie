@@ -6,6 +6,7 @@
   height: 6px;
   border-radius: 3px;
   background: var(--caramel);
+  transform-origin: 0 0;
 }
 
 /* The paper comes out below the rail. */
@@ -19,15 +20,39 @@
   padding-inline: var(--space-4);
 }
 
-@media (min-width: 640px) {
-  .demo .bill {
-    gap: var(--space-3);
-    padding-inline: var(--space-5);
-  }
-}
-
 .bill h3 {
   font-size: var(--size-title);
+}
+
+.head {
+  position: relative;
+}
+
+/* A rubber stamp: a double frame, a little turned, and ink that did not reach every fibre. */
+.stamp {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  color: var(--danger);
+  transform: translateY(-50%) rotate(-7deg);
+}
+
+.stamp span {
+  display: block;
+  padding: 6px 10px 5px;
+  border: 2px solid;
+  border-radius: 6px;
+  outline: 1px solid;
+  outline-offset: -5px;
+  font-family: var(--font-heading);
+  font-size: var(--size-small);
+  font-stretch: 75%;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  text-align: center;
+  text-transform: uppercase;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'%3E%3Cfilter id='a'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -5 0 0 4'/%3E%3C/filter%3E%3Crect width='160' height='90' filter='url(%23a)'/%3E%3C/svg%3E");
 }
 
 .facts {
@@ -44,4 +69,15 @@
 
 .facts dd {
   font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .demo .bill {
+    gap: var(--space-3);
+    padding-inline: var(--space-5);
+  }
+
+  .stamp span {
+    font-size: var(--size-body);
+  }
 }

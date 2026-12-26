@@ -47,13 +47,24 @@
   background: var(--action);
 }
 
+.answer {
+  position: relative;
+}
+
+.line {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--caramel);
+  transform-origin: 0 0;
+}
+
 .dish {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-1) var(--space-4);
   align-items: baseline;
   padding: var(--space-3) var(--space-1) 0 var(--space-4);
-  border-left: 2px solid var(--caramel);
 }
 
 .from {
