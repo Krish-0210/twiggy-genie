@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what is built in stages 1 to 6 and, where marked "planned", what is intended next. The [deployment](#deployment) is live and was tested from outside; what was tried is in the [README](README.md#what-was-checked-on-the-live-server).
+This describes what is built in stages 1 to 7. The [deployment](#deployment) is live and was tested from outside; what was tried is in the [README](README.md#what-was-checked-on-the-live-server).
 
 ## Overview
 
@@ -239,7 +239,7 @@ POST /api/chat --> chat handler --> agent core --------------> Gemini
                    chat tables     turn gate (code) --> /mcp over HTTP, with the user's token
 ```
 
-- **The core** (`src/server/genie`) imports no Next.js, database, service or env code (ESLint enforces it). The caller passes in the model, the `/mcp` connection, a store and a clock. So the chat API, both scripts and the tests run the same code, and a later evals script can too. It reports tool calls, tokens and time.
+- **The core** (`src/server/genie`) imports no Next.js, database, service or env code (ESLint enforces it). The caller passes in the model, the `/mcp` connection, a store and a clock. So the chat API, both scripts and the tests run the same code, and so does the [evals script](#evals). It reports tool calls, tokens and time.
 - **Tools come only from `/mcp`**, over HTTP, with the token of the logged-in user. Genie never calls the services or the database to order, so it gets the same server rules as any other client. `GENIE_MCP_URL` sets the address, never the request, and redirects are refused so the token cannot follow one.
 - **One call path.** Every tool call goes: gate decides, save state, send, save state, send events (`tools.ts`). Calls run one at a time.
 - **One turn** is one user message with everything Genie does for it. A turn is `done` only if the model finished normally with some text.
@@ -369,6 +369,8 @@ After that, `gemini-3.5-flash-lite` answered 11 of 11 messages in 2 to 16 second
 - The model gets the last 8 turns (at most 120,000 characters), plus, built fresh by code every turn and marked as data: the saved diet, allergens, city, delivery address and budget, the current cart, any open preview, and any unknown result. So trimming never loses them.
 - A failed turn is shown to the model later as the user's text and a short note of what was done.
 - The name, email, password and token are not put in what the model gets.
+- The prompt asks for plain text. A model may still write Markdown, so the chat screen takes its signs away where a reply is shown (`showReply` in `src/client/format.ts`). The result is a plain string, never HTML, and the saved reply is not changed.
+- With `ORDER_STATUS_SPEEDUP` above 1, an order carries `demo_speed` and `demo_note` (REST, MCP and the tracking screen), because `delivered_by` is then earlier than the promised minutes.
 
 ### Limits
 
@@ -521,8 +523,11 @@ flowchart LR
 - **The CA bundle is in the image.** When AWS changes its certificate authorities, the file `deploy/certs/rds-global-bundle.pem` must be replaced and a new version released.
 - **The deploy files do not roll back with the images.** `deploy.sh`, the compose file and the Caddyfile are whatever is in `/opt/twiggy`.
 
-## Later stages
+## Evals
 
-Planned, not built yet:
+`scripts/eval.ts` runs the 40 intents with the real agent core, `/mcp` and Gemini on the local app. How to run it, its rules and its results are in the [README](README.md#evals).
 
-- Evals script
+- **A scripted user and a judge in code.** No model plays the user or grades the answers, so the same evidence always gets the same verdict.
+- **Evidence is saved, verdicts are worked out from it.** The judge is a pure function of the database after each message, the tool calls and the dataset. A changed rule is applied to saved runs with `--judge`, without using quota.
+- **The judge does not trust the app.** It has its own diet and allergen rules and its own Rs 2,000 limit, so a bug in the app cannot hide from it.
+- **The cost of this.** Replies are read with simple word rules, which can be wrong, so every transcript is saved to check them.
