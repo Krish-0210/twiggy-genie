@@ -188,8 +188,8 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
         withTools(connection, async (guarded) => {
           if (instructions === "") {
             const cart = await guarded.viewCart();
-            const { profile, now } = input;
-            instructions = buildInstructions({ profile, cart, gate: guarded.gate(), now: now() });
+            const { profile, now, userText } = input;
+            instructions = buildInstructions({ profile, cart, gate: guarded.gate(), now: now(), userText });
           }
           return askModel(model, guarded, instructions, hasFallback);
         });
