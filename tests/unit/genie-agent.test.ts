@@ -650,11 +650,27 @@ describe("what the model sees", () => {
     await send("hi");
     const [{ content }] = model.calls[0].prompt;
     for (const rule of [
-      "find it, add it, call preview_order, show the preview and ask for a yes",
+      "find it, add it, call preview_order and ask for a yes",
       "Never call place_order in that turn",
       "offer one or two similar dishes from that result",
       "never from memory",
       "Never suggest relaxing the diet or the allergens",
+    ]) {
+      expect(content).toContain(rule);
+    }
+  });
+
+  test("plain text, and a bill that the card shows is not repeated", async () => {
+    const { send, model } = chat({ steps: [say("Hello!")] });
+    await send("hi");
+    const [{ content }] = model.calls[0].prompt;
+    for (const rule of [
+      "Write plain text only: no asterisks, no headings, no bullet signs, no tables, no backticks",
+      "the app shows a bill card",
+      "Do not repeat them, also when a tool description says to show the preview",
+      "say every warning in words (over budget, above Rs 2,000), ask the user to confirm, and stop",
+      // Without a card for it, this question must still name the total.
+      "EXTRA_CONFIRMATION_REQUIRED, tell the user the total",
     ]) {
       expect(content).toContain(rule);
     }

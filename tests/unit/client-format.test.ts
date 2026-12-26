@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCount, formatCountdown, formatDateTime, formatDuration, formatRupees, formatTime, showRupeeSign } from "@/client/format";
+import { formatCount, formatCountdown, formatDateTime, formatDuration, formatRupees, formatTime, showReply, showRupeeSign } from "@/client/format";
 
 describe("times", () => {
   it("are in India time, with plain spaces", () => {
@@ -59,5 +59,53 @@ describe("showRupeeSign", () => {
     );
     expect(showRupeeSign("Dear Rs yes. Rs")).toBe("Dear Rs yes. Rs");
     expect(showRupeeSign("ARs 5 and Rsx")).toBe("ARs 5 and Rsx");
+  });
+});
+
+describe("showReply", () => {
+  it.each([
+    ["**Total:** Rs **231**", "Total: ₹231"],
+    ["__Total__", "Total"],
+    ["***Hot***", "Hot"],
+    ["*really*", "really"],
+    ["**Very *hot***", "Very hot"],
+    ["## Your bill", "Your bill"],
+    ["- Dosa", "• Dosa"],
+    ["* Dosa", "• Dosa"],
+    ["  - Dosa", "  • Dosa"],
+    ["`Dosa`", "Dosa"],
+    ["```", ""],
+    ["---", ""],
+    ["Your bill\n---\nDosa", "Your bill\nDosa"],
+    ["- **Dosa**\n- *Idli*", "• Dosa\n• Idli"],
+  ])("takes the Markdown signs out of %j", (text, shown) => {
+    expect(showReply(text, false)).toBe(shown);
+  });
+
+  it.each(["#1 pick", "2 * 3", "2 ** 3", "2**3", "5*", "a_b__c", "dish_id", "-5", "*T&C apply", "**a\nb**"])(
+    "leaves %j as it is",
+    (text) => {
+      expect(showReply(text, false)).toBe(text);
+    },
+  );
+
+  it.each([
+    ["Here: **Tot", "Here: Tot"],
+    ["Here: **", "Here: "],
+    ["Here: *", "Here: "],
+    ["**Total:*", "Total:"],
+    ["Order `Dos", "Order Dos"],
+    ["Your bill\n-", "Your bill\n"],
+    ["Your bill\n##", "Your bill\n"],
+  ])("holds back a sign that is not finished in %j", (text, shown) => {
+    expect(showReply(text, true)).toBe(shown);
+  });
+
+  it("never shows a star while a reply arrives", () => {
+    const reply = "**Total:** Rs 231\n- Dosa";
+    for (let end = 0; end <= reply.length; end++) {
+      expect(showReply(reply.slice(0, end), true)).not.toContain("*");
+    }
+    expect(showReply(reply, true)).toBe("Total: ₹231\n• Dosa");
   });
 });

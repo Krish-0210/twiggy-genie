@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "@/client/api";
 import { request } from "@/client/api";
-import { showRupeeSign } from "@/client/format";
+import { showReply, showRupeeSign } from "@/client/format";
 import { useCountdown } from "@/client/use-countdown";
 import { createPause, loadConversation, newMessage, sendMessage, waitUntilIdle, type Message } from "./send";
 import { applyEvent, newTurn, turnFromSaved } from "./turns";
@@ -98,7 +98,7 @@ export function useChat() {
       if (conversation === null) return;
       setFree();
       if (hadToWait) {
-        setAnnouncement(showRupeeSign(conversation.turns.at(-1)?.reply ?? ""));
+        setAnnouncement(showReply(conversation.turns.at(-1)?.reply ?? "", false));
         void loadCart(); // that reply may have changed it
       }
     }
@@ -168,7 +168,7 @@ export function useChat() {
     }
     // After a broken connection or a failed turn we may have missed a change.
     if (result.kind !== "done" || turn.status === "failed") void loadCart();
-    if (result.kind === "done" || result.kind === "loaded") setAnnouncement(showRupeeSign(turn.text || turn.error?.message || ""));
+    if (result.kind === "done" || result.kind === "loaded") setAnnouncement(turn.text ? showReply(turn.text, false) : showRupeeSign(turn.error?.message ?? ""));
     setFree();
   }
 

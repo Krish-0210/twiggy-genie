@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { showRupeeSign } from "@/client/format";
+import { showReply, showRupeeSign } from "@/client/format";
 import { Button } from "@/client/ui/button";
 import { AlertIcon, HandiIcon } from "@/client/ui/icons";
 import type { ConfirmationCard } from "./confirmation";
@@ -34,7 +34,7 @@ export function MessageList({ turns, arrived, card, busy, isReopened, now, onSen
             <div className={styles.answer}>
               <span className="visually-hidden">Genie: </span>
               <Steps turn={turn} waitingText={isReopened ? "Still answering. One moment" : "Thinking"} />
-              {turn.text !== "" && <p className={styles.text}>{showRupeeSign(turn.text)}</p>}
+              {turn.text !== "" && <p className={styles.text}>{showReply(turn.text, turn.status === "running")}</p>}
               {turn.status === "failed" && (
                 <FailedTurn turn={turn} onReuse={index === turns.length - 1 && !busy ? onReuse : null} />
               )}
