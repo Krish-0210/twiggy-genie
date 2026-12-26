@@ -2,12 +2,17 @@
 // The page's audio is real. An init script only writes down what is started.
 import { expect, type Page, test } from "@playwright/test";
 
-type Heard = { contexts: AudioContext[]; starts: number[] };
+// ready: the worker has sent the notes, so from now on a touched line sounds.
+type Heard = { contexts: AudioContext[]; starts: number[]; ready: boolean };
 declare global {
   interface Window {
     heard: Heard;
+    swung: boolean;
   }
 }
+
+const READY_MS = 15_000; // the longest wait for something the computer has to work out
+test.setTimeout(60_000);
 
 test.beforeEach(async ({ page }) => listenTo(page));
 
@@ -18,7 +23,7 @@ const listenTo = (page: Page) =>
     for (const name of ["click", "keydown", "touchend"]) window.addEventListener(name, () => (acted = true), true);
     Object.defineProperty(navigator, "userActivation", { value: { get hasBeenActive() { return acted; } } });
 
-    const heard: Heard = (window.heard = { contexts: [], starts: [] });
+    const heard: Heard = (window.heard = { contexts: [], starts: [], ready: false });
     const Original = window.AudioContext;
     window.AudioContext = class extends Original {
       constructor(options?: AudioContextOptions) {
@@ -30,6 +35,16 @@ const listenTo = (page: Page) =>
     AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
       heard.starts.push(when);
       return start.call(this, when, ...rest);
+    };
+    // The page takes the notes in the same event, right after this listener.
+    const OriginalWorker = window.Worker;
+    window.Worker = class extends OriginalWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener("message", ({ data }) => {
+          if (Array.isArray(data) && data.length === 24 && data[0] instanceof Float32Array) heard.ready = true;
+        });
+      }
     };
   });
 
@@ -44,14 +59,40 @@ const picture = (page: Page) => page.locator("canvas[aria-hidden]").last().evalu
 async function showWord(page: Page) {
   const toMiddle = () => word(page).evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
   await toMiddle();
-  await expect(page.locator("[data-ready]").filter({ has: word(page) })).toBeVisible();
-  await expect(page.locator("html[data-opening]")).toHaveCount(0);
+  await expect(page.locator("[data-ready]").filter({ has: word(page) })).toBeVisible({ timeout: READY_MS });
+  await expect(page.locator("html[data-opening]")).toHaveCount(0, { timeout: READY_MS });
   await toMiddle(); // the page could have moved while its parts arrived
   await page.waitForTimeout(2200);
+  await drawn(page);
   const box = (await word(page).boundingBox())!;
   // The left stem of the U meets all 24 lines. The H does not reach the lowest one: only round letters do.
   return { ...box, stem: box.x + box.width * 0.193, bottom: box.y + box.height };
 }
+/** The picture stays the same for half a second, so all lines are drawn and still. */
+async function drawn(page: Page) {
+  let last = "";
+  const isStill = async () => {
+    const now = await picture(page);
+    const same = now === last;
+    last = now;
+    return same;
+  };
+  await expect.poll(isStill, { intervals: [500], timeout: READY_MS }).toBe(true);
+}
+
+/** Looks at every frame from now on, because a swing is over after a second. */
+const watchSwing = (page: Page) =>
+  page.locator("canvas[aria-hidden]").last().evaluate((canvas: HTMLCanvasElement) => {
+    const still = canvas.toDataURL();
+    window.swung = false;
+    const look = () => {
+      if (canvas.toDataURL() !== still) window.swung = true;
+      else requestAnimationFrame(look);
+    };
+    look();
+  });
+const hasSwung = (page: Page) => page.evaluate(() => window.swung);
+
 type Box = Awaited<ReturnType<typeof showWord>>;
 
 /** Around the word, so that nothing is touched, then one step over all of it from below to above. */
@@ -65,8 +106,13 @@ async function sweepUp(page: Page, box: Box, x = box.stem) {
 /** The first click anywhere, on a place that does nothing. Then waits for the notes to be ready. */
 async function unlock(page: Page, box: Box) {
   await page.mouse.click(box.x + box.width / 2, box.y - 40);
-  await expect.poll(() => isRunning(page)).toBe(true);
-  await page.waitForTimeout(1500); // the worker renders the notes
+  await notesReady(page);
+}
+
+/** The sound is unlocked and the worker has rendered the notes. A slow computer needs a few seconds. */
+async function notesReady(page: Page) {
+  await expect.poll(() => isRunning(page), { timeout: READY_MS }).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.heard.ready), { timeout: READY_MS }).toBe(true);
 }
 
 test("the strings are silent before the first click, and the click itself plays nothing", async ({ page }) => {
@@ -76,12 +122,13 @@ test("the strings are silent before the first click, and the click itself plays 
   await expect(headerSwitch(page)).toHaveAttribute("aria-pressed", "false");
 
   const still = await picture(page);
-  await sweepUp(page, box);
+  await watchSwing(page);
   await page.waitForTimeout(100);
-  expect(await picture(page)).not.toBe(still); // the lines swing
+  expect(await hasSwung(page)).toBe(false); // nothing moves by itself
+  await sweepUp(page, box);
+  await expect.poll(() => hasSwung(page), { timeout: READY_MS }).toBe(true); // the lines swing
   expect(await page.evaluate(() => window.heard.contexts.length)).toBe(0);
-  await page.waitForTimeout(1200);
-  expect(await picture(page)).toBe(still); // and are still again
+  await expect.poll(() => picture(page), { timeout: READY_MS }).toBe(still); // and are still again
 
   await unlock(page, box);
   await expect(hint(page)).toHaveCount(0);
@@ -135,7 +182,7 @@ test("muted stays muted after a reload, and the switch unlocks sound itself", as
   await sweepUp(page, box);
   await expect(headerSwitch(page)).toHaveAttribute("aria-pressed", "false");
   await expect(hint(page)).toHaveCount(0);
-  expect(await page.evaluate(() => window.heard)).toEqual({ contexts: [], starts: [] });
+  expect(await page.evaluate(() => window.heard)).toEqual({ contexts: [], starts: [], ready: false });
 });
 
 test("with the animations off the strings sound but do not move", async ({ page }) => {
@@ -144,10 +191,12 @@ test("with the animations off the strings sound but do not move", async ({ page 
   const box = await showWord(page);
   await unlock(page, box);
   const still = await picture(page);
+  await watchSwing(page);
   await sweepUp(page, box);
   await page.waitForTimeout(100);
   expect(await notes(page)).toBe(24);
   expect(await picture(page)).toBe(still);
+  expect(await hasSwung(page)).toBe(false);
 });
 
 test("a finger strums while the page scrolls", async ({ browser }) => {
@@ -158,8 +207,7 @@ test("a finger strums while the page scrolls", async ({ browser }) => {
   const box = await showWord(page);
   await expect(hint(page)).toHaveText("Tap once for sound");
   await page.touchscreen.tap(box.x + box.width / 2, box.y - 60);
-  await expect.poll(() => isRunning(page)).toBe(true);
-  await page.waitForTimeout(1500);
+  await notesReady(page);
   expect(await notes(page)).toBe(0);
 
   const before = await page.evaluate(() => scrollY);
