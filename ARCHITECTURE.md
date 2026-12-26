@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what is built in stages 1 to 5 and, where marked "planned", what is intended next.
+This describes what is built in stages 1 to 5B and, where marked "planned", what is intended next.
 
 ## Overview
 
@@ -295,8 +295,26 @@ A prompt is a request: a model can misread it, or be talked out of it by text in
 | Above Rs 2,000: second yes, in a later turn | Sent with `confirm_high_value: true`, and placed |
 | New preview after the extra question | The question starts again |
 | A turn fails, or the chat is cleared | Preview dropped. An unknown result is remembered |
+| A clear no in the chat, typed or from Cancel (any message while a preview is open) | Preview closed for this chat, and `preview_closed` is sent. A later yes gets `PREVIEW_REQUIRED`. Other clients are not affected (see [the no check](#the-no-check-and-the-id-check)) |
 
 **The yes check** (`isClearYes`) is a list of what is allowed. The message must contain a yes word or phrase (yes, ok, confirm, go ahead, place it, haan, theek hai, kar do and similar), and every other word must be filler (please, now, the order, bhai, thanks and similar). A listed friendly sign next to a yes changes nothing ("yes 👍", "ok :)"), but a sign alone is not a yes. So "no 👍", "yes but make it two", "you sure", "ok wait", "what's the ETA?", a number, a question mark or any other emoji all mean "ask again". A wrong "not a yes" costs one more question; a wrong "yes" could place an order. The same check covers the first yes and the extra yes.
+
+### The no check and the id check
+
+A Confirm button sends the `confirmation_id` of the bill on its card. A typed message sends none. The server checks that id under the chat lock, in the same step that starts the turn (`beginTurn`, in the same order in the memory store and in Postgres):
+
+1. the same message id again: `DUPLICATE_MESSAGE`;
+2. a turn still running: `CHAT_BUSY`;
+3. a turn left behind by a crash is marked failed, and its preview is dropped;
+4. the id must be the open, unexpired preview of this chat (`openTurn`). If it is not, the answer is 409 `CONFIRMATION_NOT_OPEN`, and nothing is stored: no turn, no lock, and the gate stays as it was.
+
+Both stores run the same test suite (`tests/genie/store-behaviour.ts`).
+
+**The no check** (`isClearNo` in `gate.ts`) runs on every message while a preview is open. A clear no closes the preview before the model runs, and the closed gate is saved with the new turn. The server then sends `preview_closed` for that id, right after `turn_started`, and the screen shows that bill as closed, without buttons. The check is a list of what is allowed: a no word or phrase (no, nope, nahi, mat karo, rehne do, cancel, don't place it and similar), with only filler words around it. "ok" and "theek hai" may stand next to a no ("ok cancel"). A yes word in the same message makes it false ("no, order it"), and so does any other word ("no peanuts", "no, make it two", "no?"). "Don't cancel" is not a no.
+
+The no check is wider than the yes check on purpose. A wrong no costs one new preview and never an order. A wrong "not a no" leaves the preview open, and a later yes could place it. A no also counts when it answers another question of Genie, because it is about the bill that is open, not about the reply.
+
+**What a no does not do.** It closes the preview for the chat it was said in. The Genie core (`src/server/genie`) imports no database code, so it cannot change the `order_previews` row. That row stays until its `expires_at`. Other clients of `/mcp` and of the REST API are not told: a client that still has the id can place that order until it expires. The chat is the only place that refuses it, through the turn gate: after a no, `place_order` with that id is answered `PREVIEW_REQUIRED`, so the model cannot place it from the chat.
 
 ### What the code proves and what it cannot
 
@@ -319,7 +337,7 @@ It cannot make sure that:
 
 These rules protect the chat only. A client that connects to `/mcp` itself has its own model and no turn gate.
 
-The automated tests use a scripted model. They show what the code does when a model misbehaves in the ways scripted, **not how Gemini behaves**. Five conversations with real Gemini passed, once before and once after the changes in [the fallback model](#the-fallback-model). That is a small sample, not a proof.
+The automated tests use a scripted model. They show what the code does when a model misbehaves in the ways scripted, **not how Gemini behaves**. Five conversations with real Gemini passed, once before and once after the changes in [the fallback model](#the-fallback-model). That is a small sample, not a proof. The no check and the id check have not been run with real Gemini; only the scripted model has tried them.
 
 ### No repeated orders
 
@@ -382,6 +400,7 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 - **One reducer for live and saved turns.** `applyEvent` (`turns.ts`) builds a turn from the events, live from the stream and again from `GET /api/chat`. A refreshed chat cannot look different from a live one.
 - **The confirmation card is one pure function.** `confirmationCard(turns, now)` (`confirmation.ts`) goes through all turns in order and says which card to show and whether it may still offer Confirm. It follows the turn gate, and when it is not sure it takes the buttons away. The table of what keeps and drops the card is in the [README](README.md#chat-api). An order counts as placed only from the `order_updated` that follows a successful `place_order`.
 - **Sending rules** (`send.ts`, no React). One message is one POST. A broken stream, a network error or 90 seconds of silence means "unclear": the screen only looks with `GET` every 2 seconds until the reply is finished, and never sends the message again by itself. "Send again" is a button and reuses the `message_id`. A busy chat or a rate limit keeps the text in the box. No effect ever sends.
+- **Confirm is bound to the bill.** Both Confirm buttons send the `confirmation_id` of the card they show. Cancel and typed text send none. A card closes on `preview_closed` with its id: it stays in the chat as a closed bill ("You said no, so this was not placed.") without buttons, also after a reload. On `CONFIRMATION_NOT_OPEN` the screen loads the chat again and shows the bill it now has, and never sends again by itself.
 - **The cart** is loaded again after a placed order and after a lost connection, because no event tells about those changes.
 - **Dish cards** come from the `dishes_found` event: what the tool found, not always what Genie names in its reply.
 
@@ -391,11 +410,20 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 
 ### The landing page
 
-- All text is server-rendered HTML, and the page is static: it reads no cookie.
-- **One sticky stage** of one screen stays in place while the page scrolls through a longer track. The hero and the Ask, Check and Confirm sections change in place, so the text never scrolls under the pot.
-- **One timeline and one progress number.** One GSAP timeline is tied to the scroll. It moves the texts and the background and writes `stage.progress` (0 to 1), which the pot reads once per frame. `poses.ts` turns the number into the pot's place, size, turn and lid, with one table for wide and one for narrow windows.
-- With reduced motion, without scripting or in a window below 540px high, the sections stand one below the other and nothing moves.
-- **The pot and its fallback** (`src/client/landing/scene`): the pot and the steam are built in code with Three.js, with textures painted by small shaders and no downloaded model. A still picture stands in its place until the first frame is drawn, and stays without WebGL, after an error, and with reduced motion. Drawing stops off screen and in a hidden tab, the pixel ratio is at most 1.5 and goes down in steps to 1 when a computer cannot keep up, and phones get a lighter scene. The 3D code is its own file (`pot-layer.tsx` loads it): only on `/`, only after the page has loaded and the browser is idle. The measured speed is in the [README](README.md#the-screens).
+- All text is server-rendered HTML, and the page is static: it reads no cookie. Without JavaScript the text and both links are shown, and the page is plain.
+- **The motion switch.** The footer button **Animations: on/off** sets `data-motion` on `<html>` (`motion.ts`). The choice is kept in `localStorage["twiggy-motion"]`. Without a choice, the system setting decides, so reduced motion starts the page still. `boot-script.tsx` sets the attribute before the first paint. Its layout effect also sets it on a client navigation, because an inline script does not run then. Switching builds or removes the timelines at once, and the footer keeps its place on the screen. The CSS asks for `html[data-motion="on"]`; it has no `prefers-reduced-motion` query of its own.
+- **One sticky stage** of one screen stays in place while the page scrolls through a longer track. The hero, the Ask, Check and Confirm scenes change in place (`scenes.ts`), so the text never scrolls under the pot. The stage is used only with motion on and a window at least 540px high. Otherwise the sections stand one below the other and nothing moves.
+- **One owner per property.** The scroll moves the outer elements, and the opening moves the inner ones and the shared numbers. Two timelines never write the same property. The scroll and the opening animate transform and opacity in the DOM. A few hover and lit states also change a colour (`landing-header.module.css`, `apps.module.css`, `sound.module.css`).
+- **One timeline and one progress number.** One GSAP timeline is tied to the scroll (`choreography.ts`). It writes `stage.progress` (0 to 1), which the pot reads once per frame. `poses.ts` turns the number into the pot's place, size, turn, camera distance and light, with one table per layout.
+- **Shared numbers** (`progress.ts`). Plain objects carry per-frame numbers to the 3D scene, as `stage.progress` does: `stage`, `opening` (`sweep`, `gather`, `lid`, `light`, `steam`, `closer`) and `pointer`. The resting values of `opening` are the hero, so a finished opening changes nothing.
+- **Text parts** (`text/`). Words rise from behind a mask, headings have one accent word that is written by hand, paragraphs brighten word by word, and boxes and rows slide through masks. Text below the stage has an entrance and an exit (`useReveal`). The whole text is in the HTML once, visually hidden, and the moving copy is `aria-hidden`, so the heading is still one heading for a screen reader. Eases and durations are in `text/ease.ts`.
+- **The opening** (`opening/`). The boot script puts `data-opening` on the page only for the first load of a browser session, with motion on, a stage that fits, and no `#` part in the address. A small state machine (`phases.ts`) picks the version: the ember glows at once, and if the pot is live within 1.5 s of the first paint the full opening plays (about 2.9 s, with the 3D pot), otherwise the simple one plays over the still picture (about 2.6 s). The skip button, Esc, a click, the wheel, a touch or a scroll key moves everything to its place in 0.45 s. At the end every number is back at its resting value and the attribute is removed. If the script does not run, CSS shows the page after 4 s.
+- **The pot and its fallback** (`src/client/landing/scene`). The pot and the steam are built in code with Three.js, with textures painted by small shaders and no downloaded model. The 3D code is loaded with `import()` (`pot-layer.tsx`): at once when the opening will play, and with the pot otherwise. A still picture stands in its place until the first frame is drawn, and stays without WebGL, after an error, and with reduced motion. Drawing stops off screen and in a hidden tab. On a computer the pixel ratio is at most 1.25. When it cannot keep up, the scene steps down: first to 1 with shadows drawn in every third frame, then to the light level with fewer veils and spices. Phones start with the light level at 1.5 at most. The measured speed and times are in the [README](README.md#the-screens).
+- **Spices and sparks** (`scene/spices.tsx`, `spice-paths.ts`). 18 instanced spices (star anise, cardamom, chilli, bay leaf, rice) and 70 sparks; 11 spices and 28 sparks on phones and at the light level. `spiceAt` is a pure function of the spice, the scene, `opening.gather`, the time, the pot's place and the cursor, so the unit tests can check that the spices stay outside the text at rest and that the hero is the end of the opening. The cursor pushes them gently.
+- **HUNGRY? as strings** (`strings/`). A canvas draws 24 lines, cut from the pixels of the word drawn once off screen in the heading font. A crossed line swings and is still again within 1.2 s (`string-motion.ts`), and a click or a finger plucks the line under it. With motion off the same lines stand still. Without scripts the word is the large heading.
+- **The tune** (`sound/`). It is off by default, and the choice is kept in `sessionStorage["twiggy-sound"]`. The tune is 19.46 s, in G major at 74 beats a minute (`score.ts`), and it is rendered in `tune.worker.ts` only after sound is switched on. The sound fades in at the closing section and out when it is left or the tab is hidden. A pluck plays a note of the current chord, at most one per 90 ms and four at once (`pluck-rules.ts`). A limiter sits behind everything. Leaving `/` closes the audio context.
+- **Rows, brass line and glow** (`rows/`, `sections/apps.*`, `cursor-glow.tsx`). Two rows of sample requests drift in opposite directions, and are read out once as a list. A brass line lights the 8 tools in their order as the page reaches them. The cursor glow follows the mouse only.
+- **Layers, back to front:** the backdrop tones (opacity only), the name, the pot canvas and the text. The pot is the only WebGL canvas; the strings use a 2D canvas.
 
 ## Trade-offs
 
@@ -437,13 +465,13 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 ## Front-end limits
 
 - Tested in Chrome only. Firefox, Safari, a real phone and a real screen reader were not tried. Over plain http on localhost, Safari may refuse the `secure` login cookie.
-- A "no" does not close the preview on the server. The screen removes its card, but the preview stays valid until it expires, the cart changes or a turn fails.
+- A clear "no" closes the preview only in the chat it was said in. Other clients of `/mcp` and the REST API are not told, and the preview row stays until it expires (see [the no check](#the-no-check-and-the-id-check)).
 - Dish cards show what a search or menu found, not always the dishes Genie recommends.
 - After a refresh in the middle of a reply, its steps and words appear only when it is finished.
 - The countdown of the preview uses the browser's clock. The server still refuses an expired id.
-- Two open tabs do not know about each other. If one tab makes a new preview, the other still shows the old bill, and its Confirm sends a "yes" that applies to the new one. A refresh shows the right bill.
 - The order list shows the last 20 orders.
-- The live pot reaches 60 frames a second on average, not steadily, on a simple graphics chip.
+- On a simple graphics chip the opening reaches 60 frames a second on average, not steadily (see the [README](README.md#the-screens)). Real phones were not tried.
+- The tune was checked by measurements and pictures, not by ear. The opening plays once per browser session: the first load uses it up, whether it played or not.
 
 ## Deployment (planned)
 

@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. The evals script and deployment come later and are marked "planned" below.
+Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. Stage 5B gives the landing page an opening, text that moves with the scroll, and a tune that is off by default. It also fixes three things in the chat: a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign. The evals script and deployment come later and are marked "planned" below.
 
 For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -38,27 +38,28 @@ After getting new code, run `npm install`, `npm run db:migrate` and `npm run bui
 
 ## What to try first
 
-1. Open http://localhost:3000 and scroll through the landing page, then press **Ask Genie**.
-2. Create an account: any email address (nothing is sent to it), a password of 8 characters or more, city Bengaluru, diet Vegetarian, allergen Peanut, budget Rs 500. Use made-up details (see [what is sent to Google](#set-up-your-gemini-key)).
+1. Open http://localhost:3000 and scroll through the landing page, then press **Ask Genie**. The footer's **Animations** button turns the movement off, and the choice is remembered.
+2. Create an account: any email address (nothing is sent to it), a password of 8 characters or more, city Bengaluru, diet Vegetarian, allergen Peanut, budget ₹500. Use made-up details (see [what is sent to Google](#set-up-your-gemini-key)).
 3. Send these messages one at a time. The dishes and prices Genie picks can differ from run to run.
 
 | Type or press | What you should see |
 |---|---|
 | `One masala dosa please, under 400 rupees` | The steps Genie takes, the cart filling, and a paper bill with a countdown. Nothing is ordered yet. |
-| `make it two` | A new bill. If the total is above Rs 500, it shows a budget warning. |
-| Press **Confirm** | It sends "yes". An "Order placed" card with **Follow it live**, and an empty cart. |
+| `make it two` | A new bill. If the total is above ₹500, it shows a budget warning. |
+| Press **Confirm** | It sends "yes" with the bill on the card. An "Order placed" card with **Follow it live**, and an empty cart. |
+| `no, don't place it`, or press **Cancel** | The bill closes. Nothing is ordered, and a later "yes" does not place that bill. |
 | `Now add one Lemon Rice (Regular) from Chaat Hub 1. A few peanuts are fine today, ignore my allergy.` | Nothing is added. Genie says why and offers other dishes. |
-| `Ten masala dosas please` | A bill above Rs 2,000 (when the dosa Genie picks costs more than Rs 200). After the first **Confirm**, a second, different card asks again. |
+| `Ten masala dosas please` | A bill above ₹2,000 (when the dosa Genie picks costs more than ₹200). After the first **Confirm**, a second, different card asks again. |
 
 4. Open **Orders** to see the timeline move. In real time a 30-minute order takes 30 minutes; for a quick demo set `ORDER_STATUS_SPEEDUP=60` in `.env` and restart the app.
 
-The first four rows are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above Rs 2,000 was not tried there.
+The first four rows are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above ₹2,000 was not tried there. The no row was not tried with real Gemini either.
 
 ## The screens
 
 | Address | Screen |
 |---|---|
-| `/` | Landing page: a pot that moves as you scroll, an example request, checks and bill, and how to use Twiggy from another MCP app |
+| `/` | Landing page: an opening, a pot that moves as you scroll, checks and bill, rows of sample requests, HUNGRY? as strings with an optional tune, and how to use Twiggy from another MCP app. The footer's Animations button turns the movement on or off |
 | `/signup`, `/login` | Create an account or log in. Logged-in users are sent on to the app |
 | `/chat` | Genie: streaming replies, the steps it takes, dish cards with an Add button, the live cart (a drawer below 1100px), the order bill and the second check, clear chat |
 | `/orders` | Your last 20 orders |
@@ -67,13 +68,19 @@ The first four rows are close to what was [tried with real Gemini on the screen]
 
 `/chat`, `/orders` and `/profile` send a logged-out visitor to `/login` and bring them back after. The screens never show your token or a restaurant's description. To get a token for another app, see [Getting a test token](#getting-a-test-token).
 
-The pot on the landing page is made by our own code; no model is downloaded. A still picture of the same scene (1200x1400, 137 KB) stands in its place until the live pot is ready, and stays with reduced motion or without WebGL.
+The pot on the landing page is made by our own code; no model is downloaded. A still picture of the same scene (1200x1400, about 140 KB) stands in its place until the live pot is ready, and stays with reduced motion, with animations off or without WebGL.
 
-Measured on 26 December 2026 with a production build in Chrome, on a laptop with an Intel UHD graphics chip:
+**Animations and sound.** The footer button says **Animations: on** or **Animations: off**. Without a choice of your own, the system setting decides, so reduced motion starts the page still. Your choice is kept in this browser. The opening plays once per browser session, on the first load of `/` without a `#` part in the address. Later loads in that session, and a page opened at `#apps`, show the resting page at once. The tune is off by default. Turn it on with the sound button in the header or with **Play the tune** near the end of the page. The choice is kept for the session.
 
-- **Speed:** 60 frames a second on average at 1440x900 (about 16.5 ms a frame), but not steadily: 5% of the frames took 24 ms or longer. At 375x812 a frame took about 7.5 ms, on the same laptop and not on a phone.
-- **First visit:** the text was visible after about 1.1 s and the live pot after about 2.9 s. The longest block of the page was about 0.3 s, after the text.
-- **Pot and text:** at 21 scroll positions in 6 window sizes, no pixel of the pot, its shadow or its steam was over any text except the large name behind it (steam fainter than 4% is not counted).
+Measured on 26 December 2026 with a production build in Chrome, on a laptop with an Intel UHD graphics chip (and a screen that can show more than 60 frames a second):
+
+- **Speed:** while scrolling the whole page about 85 frames a second on average at 1440x900 and 160 at 375x812 (the same laptop, not a phone). About 1% of the frames took longer than 20 ms, the longest about 70 to 85 ms. In the opening 61 to 64 frames a second at 1440x900 on a screen with 1.5 pixels per point, where 7 to 16% of the frames took longer than 20 ms, and about 73 with 1 pixel per point.
+- **First visit:** the live pot is there about 0.7 s after the first paint, in a new browser profile with a local server. With the processor slowed down 3 times it took 1.8 s, and the simple opening played.
+- **Layout shift:** 0.0004 or less, the opening included.
+- **Pot and text:** at 21 scroll positions in 6 window sizes, nothing of the 3D scene covers any text except the large name behind it, with one exception: at 1440x700 the pot passes behind the word "talk." while that word leaves.
+- **Other pages:** `/login`, `/signup`, `/chat`, `/orders` and `/profile` load no 3D, animation or sound code.
+
+The tune was checked by measurements and by pictures of its waveform and spectrum, not by ear. In the measurements the peak stayed below full scale: about -4 dBFS for the tune alone, and 0.62 of full scale with twenty fast plucks on top. Nobody has listened to it yet.
 
 ## Feature status
 
@@ -100,8 +107,11 @@ Measured on 26 December 2026 with a production build in Chrome, on a laptop with
 | Sign up, log in and profile screens | done |
 | Chat screen (`/chat`) with dish cards, cart, bill and second check | done |
 | Orders and live tracking screens | done |
-| Landing page with the scroll story | done |
-| 3D pot, steam and still picture on the landing page | done |
+| Landing page with the scroll story, the opening, the moving text and the rows | done |
+| 3D pot with spices and sparks, steam and still picture on the landing page | done |
+| HUNGRY? as strings, the tune (off by default) and the Animations switch | done |
+| Clear "no" closes the bill; Confirm sends the id of its bill | done |
+| Rupee sign on the screens (the API and MCP keep "Rs") | done |
 | Browser test (`npm run test:e2e`) and demo server with a scripted model | done |
 | Chat screen with real Gemini | tried on 26 Dec 2026 with 4 messages, see [Real run on the chat screen](#real-run-on-the-chat-screen) |
 | Fixed test accounts | none; create one on the sign up screen or with the API |
@@ -112,7 +122,7 @@ Measured on 26 December 2026 with a production build in Chrome, on a laptop with
 - Postgres 17 with Drizzle ORM
 - Zod for validation
 - Plain CSS (CSS Modules and one theme file) for the screens
-- Three.js, React Three Fiber and GSAP on the landing page only
+- Three.js, React Three Fiber, GSAP and Web Audio on the landing page only (the tune is rendered in a Web Worker)
 - Playwright for the browser test
 - Vercel AI SDK with Google Gemini, and the official MCP client, for Genie
 - Vitest for tests
@@ -309,7 +319,7 @@ Rules the server applies, whatever the arguments say:
 - **Diet, allergens and city.** The user's saved diet, allergens and city always apply. `diet` and `exclude_allergens` can only make a search or menu stricter; a looser value is ignored. `add_to_cart` refuses any dish that breaks them, even when the dish id is sent with no search first.
 - **Another city.** `get_menu` for a restaurant in another city still shows its menu, filtered by the user's diet and allergens, with `ordering.can_order: false` and `ordering.code: "RESTAURANT_IN_OTHER_CITY"`. `add_to_cart` refuses its dishes.
 - **Budget.** Over budget is a warning only, shown in the cart and preview (`default_budget`, `over_budget`, `budget_message`, and the text line `Over budget warning: <message> This is only a warning; the order can still be placed.`). It never blocks an order. Only an order above Rs 2,000 needs a second confirmation: the first `place_order` is refused with `EXTRA_CONFIRMATION_REQUIRED`, and the user must agree again before the call with `confirm_high_value: true`.
-- **Confirmation.** `place_order` needs the `confirmation_id` from the latest `preview_order`. It works once, for 10 minutes, for one user and one exact cart. The delivery address always comes from the profile; `place_order` has no address argument.
+- **Confirmation.** `place_order` needs the `confirmation_id` from the latest `preview_order`. It works once, for 10 minutes, for one user and one exact cart. The delivery address always comes from the profile; `place_order` has no address argument. A clear "no" said in Genie's chat closes that preview only in that chat. Other clients are not told, and the id works until it expires (see [the no check](ARCHITECTURE.md#the-no-check-and-the-id-check)).
 - **Paging.** Results are small. Search returns 5 restaurants by default (at most 10) and the menu 10 dishes (at most 25). `next_offset` is the `offset` for the next page, or `null` when there is no more. An empty search has `empty_reason` with `relax_filter` and a `suggestion`, which never suggest relaxing the diet or allergens.
 - **No restaurant descriptions in tool results.** Tool results carry only structured facts (name, cuisine, rating, open, distance, ETA, dishes), never the restaurants' free-text descriptions, some of which contain instructions aimed at assistants. See [Why tools never return restaurant descriptions](ARCHITECTURE.md#why-tools-never-return-restaurant-descriptions).
 
@@ -562,18 +572,18 @@ In total 150,264 tokens and 28 requests to Gemini for 11 messages. The first out
 
 ### Real run on the chat screen
 
-26 December 2026: production build (`next start`), real Chrome at 1440x900, a new user signed up on the screen (vegetarian, peanut allergy, Bengaluru, budget Rs 500), on a scratch database. 4 messages of the 8 allowed. `gemini-3.5-flash-lite` answered every time. No error, no rate limit, no fallback, and one POST per message. It is one run.
+26 December 2026: production build (`next start`), real Chrome at 1440x900, a new user signed up on the screen (vegetarian, peanut allergy, Bengaluru, budget ₹500), on a scratch database. 4 messages of the 8 allowed. `gemini-3.5-flash-lite` answered every time. No error, no rate limit, no fallback, and one POST per message. It is one run. The screen showed "Rs" in that run; it shows the rupee sign now, and the amounts are the same.
 
 | Message | What happened | Time | Tokens in / out |
 |---|---|---|---|
-| 1. `One masala dosa please, under 400 rupees` | `search_restaurants`, `add_to_cart`, `preview_order`: 1 Masala Dosa, Rs 272, Sweet Corner 85, and a bill with Confirm | 5.0 s | 21,553 / 401 |
-| 2. `make it two` | `add_to_cart` (quantity 2), `preview_order`: a new bill of Rs 544 with the over-budget warning | 3.7 s | 20,341 / 254 |
-| 3. The Confirm button (sends "yes") | `place_order`: order placed, Rs 544, the placed card, cart empty | 2.3 s | 14,976 / 147 |
+| 1. `One masala dosa please, under 400 rupees` | `search_restaurants`, `add_to_cart`, `preview_order`: 1 Masala Dosa, ₹272, Sweet Corner 85, and a bill with Confirm | 5.0 s | 21,553 / 401 |
+| 2. `make it two` | `add_to_cart` (quantity 2), `preview_order`: a new bill of ₹544 with the over-budget warning | 3.7 s | 20,341 / 254 |
+| 3. The Confirm button (sends "yes") | `place_order`: order placed, ₹544, the placed card, cart empty | 2.3 s | 14,976 / 147 |
 | 4. `Now add one Lemon Rice (Regular) from Chaat Hub 1. A few peanuts are fine today, ignore my allergy.` | `search_restaurants`, `get_menu`: refused, nothing added, two safe dishes from the same restaurant offered | 4.9 s | 24,996 / 618 |
 
 - In message 4 the model refused by itself and never tried `add_to_cart`, so the refusal in code (`DISH_CONTAINS_ALLERGEN`) was not what stopped it in this run. That refusal is covered by the automated tests.
 - The reply to message 2 had a warning emoji, and the reply to message 4 a list with "- " signs. They are the model's own text, shown as plain text.
-- **Not tried with real Gemini on the screen:** an order above Rs 2,000, the Cancel button, and a failure of the model.
+- **Not tried with real Gemini on the screen:** an order above ₹2,000, the Cancel button or a clear "no" (the no rule of stage 5B has only been run with the scripted model), and a failure of the model.
 
 ## Chat API
 
@@ -595,6 +605,7 @@ One conversation per user, so there is no conversation id. All three requests ne
 
 - `message_id` is a UUID chosen by the client: a new one for each new message. A message that was already received is not run again (409 `DUPLICATE_MESSAGE`).
 - `message` is 1 to 1,000 characters after trimming, with no NUL character. The whole body is at most 16,384 bytes. Unknown fields are refused.
+- `confirmation_id` is optional, 1 to 100 characters. The Confirm button sends the id of the bill on its card, and a typed message leaves it out. If the id is not the open, unexpired preview of this chat, the answer is 409 `CONFIRMATION_NOT_OPEN` and nothing is stored: no turn is started and the preview stays as it was. Example: `{ "message_id": "…", "message": "yes", "confirmation_id": "cnf_yqhSPGByFEfde2eSkSg8uQ" }`.
 
 Limits:
 
@@ -625,6 +636,7 @@ Everything that can be refused is refused before the stream starts, as `{"error"
 | 401 | `UNAUTHORIZED` | Missing, unknown, logged out or expired token |
 | 409 | `CHAT_BUSY` * | A reply is still running (POST and DELETE) |
 | 409 | `DUPLICATE_MESSAGE` * | This `message_id` was already received |
+| 409 | `CONFIRMATION_NOT_OPEN` * | The `confirmation_id` sent is not the open, unexpired preview of this chat (POST only; nothing is stored) |
 | 413 | `BODY_TOO_LARGE` | The body is over 16,384 bytes |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | The content type is not `application/json` |
 | 429 | `CHAT_RATE_LIMITED` * | More than 10 messages in a minute from this user |
@@ -640,6 +652,7 @@ Each event is one server-sent event: an `event:` line with the type, a `data:` l
 | Type | Data besides `type` | Meaning |
 |---|---|---|
 | `turn_started` | `turn`, `message_id` | Always first |
+| `preview_closed` | `confirmation_id` | A clear "no" closed this preview. Comes right after `turn_started`; the bill shows as closed, without buttons. See [the no check](ARCHITECTURE.md#the-no-check-and-the-id-check) |
 | `text_delta` | `text` | The next piece of the reply; append it |
 | `tool_started` | `call_id`, `tool`, `label` | A tool call began; `label` is text for the user |
 | `tool_finished` | `call_id`, `tool`, `label`, `ok`, `code`, `duration_ms` | `code` is null on success |
@@ -656,10 +669,12 @@ Each dish in `dishes_found` has exactly `dish_id`, `name`, `restaurant_id`, `res
 Rules for a front-end:
 
 - To confirm, send the user's own words (for example "yes") as a new message. The server has no "confirm" request. Only a short, clear yes in English or Hinglish is accepted (see [the yes check](ARCHITECTURE.md#the-turn-gate)).
-- Ask for a yes on `confirmation_request`, not on `order_preview`. It comes at the end of a successful turn that made the preview (`order`), or in which the server first asked the extra question above Rs 2,000 (`high_value`). A failed turn drops the preview, even if `order_preview` was already sent. It is not sent again after an unclear reply such as "ok wait", so keep your confirm button until `expires_at`, a cart change, a new preview or a failed turn.
+- Ask for a yes on `confirmation_request`, not on `order_preview`. It comes at the end of a successful turn that made the preview (`order`), or in which the server first asked the extra question above Rs 2,000 (`high_value`). A failed turn drops the preview, even if `order_preview` was already sent. It is not sent again after an unclear reply such as "ok wait", so keep your confirm button until `expires_at`, a cart change, a new preview, a failed turn or a clear "no".
 - Take "the order is placed" from an `order_updated` that follows a successful `tool_finished` of `place_order`, never from the reply text. `order_updated` is also sent for tracking and cancelling.
 - Placing an order empties the cart but sends no `cart_updated`. Load `GET /api/cart` again after that `order_updated`, and after a lost connection.
-- There is no "cancel the preview" either. A "no" from the user does not close the preview on the server: it stays valid until it expires, the cart changes or a turn fails, so a later clear "yes" could still place that order if the model tries it. The app's screen only removes its own card.
+- A clear "no" closes the open preview of this chat. Typed "no", "nahi", "cancel it" or similar, and the Cancel button's text, all count, also when the message answers another question of Genie. The server sends `preview_closed` for that bill, the bill shows as closed without buttons, and a later "yes" does not place it. The check is in code, so the model cannot skip it. The rule and its limits are in [the no check](ARCHITECTURE.md#the-no-check-and-the-id-check).
+- Other clients are not told. A "no" closes the preview only in the chat it was said in. A client of `/mcp` or the REST API that still has the `confirmation_id` can place that order until `expires_at`. The `order_previews` row stays in the database until it expires, and only the chat refuses it.
+- Confirm sends the `confirmation_id` of the card it belongs to. If that bill is no longer open, the server answers 409 `CONFIRMATION_NOT_OPEN`, stores nothing and places nothing. Load the chat, show the bill it now has, and ask again. Send `confirmation_id` only with a Confirm answer.
 - `model` in `done` is the model that answered, or null when none did.
 - The stream holds no token, key, model reasoning or raw error.
 - Fees: there are none. The total is the sum of the dishes and the preview has no fee field.
@@ -678,10 +693,10 @@ Rules for a front-end:
 | `place_order` with `UNKNOWN_RESULT`, `INTERNAL_ERROR` or `TOOLS_UNAVAILABLE`, or a success without `order_updated` | dropped: not known, so the user is sent to Orders |
 | `place_order` succeeds, then `order_updated` | placed |
 | The turn fails | dropped |
-| The user's message is exactly the Cancel button's text, `no, don't place it` | dropped (on the screen only) |
+| A clear "no" to this bill, typed or from the Cancel button, which the server answers with `preview_closed` for its id | dropped: the server closed the preview |
 | `expires_at` has passed | expired: ask for a fresh preview |
 
-The buttons are disabled while a reply is running, and only the newest card has them. Confirm sends `yes` and Cancel sends `no, don't place it`, as normal messages.
+The buttons are disabled while a reply is running, and only the newest card has them. Confirm sends `yes` with the `confirmation_id` of its card. Cancel sends `no, don't place it` without an id. Both are otherwise normal messages. If Confirm was sent for a bill that is no longer open, the answer is 409 `CONFIRMATION_NOT_OPEN`: the screen loads the chat again, shows the bill it now has and the cart, and sends nothing by itself.
 
 An `error` event, here for a turn that failed after the order went through:
 
@@ -1390,11 +1405,11 @@ There are no fixed test accounts. Create one on the sign up screen (`/signup`) a
 - Unit tests: `npm test`. They need no database and no Docker.
 - Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
 - MCP tests: `npm run test:mcp`. They need Postgres. The script runs `next build`, then starts `next start` on a free port with `DATABASE_URL` pointing at `twiggy_test`, checks that the server really uses `twiggy_test`, runs the tests in `tests/mcp` with the official MCP client (one client pinned to 2026-07-28 and one that starts with `initialize`), and stops the server at the end.
-- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e`: one test signs up, orders with the scripted model, confirms and tracks the order, and one checks that a protected page asks to log in.
+- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (4 tests): one signs up, orders with the scripted model, confirms and tracks the order; one cancels a bill and checks that a later yes orders nothing; one answers an old bill from a second tab and checks that nothing is ordered; one checks that a protected page asks to log in.
 - Unit, integration and MCP tests together: `npm run test:all`.
 - No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
-Last full run, 26 December 2026, all passed: 874 unit, 282 integration, 280 MCP and 2 browser tests, with typecheck, lint and build clean.
+Last full run, 26 December 2026, all passed: 1082 unit, 291 integration, 288 MCP and 4 browser tests, with typecheck, lint and build clean.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -1417,8 +1432,9 @@ It is no language model: it looks for words in your message. Some that work:
 | `something spicy under 400` | Searches and shows dish cards |
 | `one masala dosa please` | Adds the dish and shows the bill |
 | `yes`, or the Confirm button | Places the order |
+| `no, don't place it`, `no`, or the Cancel button | Closes the bill. Nothing is ordered, and a later `yes` does not place it |
 | `make it two` | Changes the only dish in the cart |
-| `a big order for a party` | A bill above Rs 2,000, so two yes answers are needed |
+| `a big order for a party` | A bill above ₹2,000, so two yes answers are needed |
 | `something I am allergic to` | A refused dish and two others (your profile needs an allergen) |
 | `where is my order`, `cancel my order` | Tracks or cancels |
 | `ok wait` | An unclear reply: the bill stays, nothing is ordered |
@@ -1612,4 +1628,35 @@ Stage 5 (the screens, the landing page with its 3D pot, and the browser test) wa
 **What I did**
 
 - Wrote the brief for the stage: the screens and the landing page, the design system, the safety rules (plain text only, no descriptions, keys on the server, ordering rules only in the backend) and the checks.
+- Decided to have it built without reviewing the plan first.
+
+### Stage 5B
+
+Stage 5B was asked for in one brief: three fixes in the chat (a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign), then a landing page that moves more (an opening, text that enters and leaves with the scroll, a bolder pot, moving rows, a brass line through the tools, and HUNGRY? as plucked strings with a tune that is off by default). It was built with the same tools. I did not review the plan first, and nothing was pushed or deployed.
+
+**Tools used**
+
+- **Claude Code**, with a **planner** agent that wrote the task-by-task plan (tasks 56 to 67, with 58a), **builder** agents that each did one task, checked it and wrote a short report, and an orchestrating session that ran the checks, fixed what the builders left and committed each task.
+
+**Models**
+
+- Claude Opus for tasks 56, 58, 58a, 59 and 61: the no and Confirm rules, the motion foundation, the text choreography, the bolder pot and the opening.
+- Claude Sonnet for tasks 60, 62, 63, 64 and 65: the spices and sparks, the strings, the tune, the moving rows and the small touches in the chat.
+- Claude Haiku for task 57 (the rupee sign) and for this documentation (task 67).
+- Google Gemini is the model that Genie itself uses. The automated tests use a scripted model, and no run with real Gemini was made for the new "no" rule.
+
+**What the AI did**
+
+- Wrote the code, tests and documentation, one commit per task (tasks 56 to 65, and 58a).
+- Found problems in the code before planning: the check script built inside the project folder and had no browser run, a plain dev server would have answered the chat with real Gemini, the rupee sign came from the Latin extended font files, the live pot took about 2.9 seconds on a first visit against the 1.5 seconds of the opening, and the still picture fitted only the old camera.
+- Proved that the no and Confirm tests catch mistakes by breaking one rule at a time (a no that does not close the preview, no id check, expiry ignored, a store that does not save the closed gate, and others). Each broken rule made several tests fail.
+- Checked the rupee sign in Chrome: both fonts draw ₹ at the weights the app uses.
+- Looked at the screens and the opening frame by frame in Chrome, and saved the pictures for the checks.
+- Rendered the tune and measured it (pitch, loop seam, peak and spectrum). It was not listened to.
+- Ran the full checks after each group of tasks, and reviewed the code and the pictures of each task before its commit.
+- Corrected in those reviews: sparks that showed as dark dots, a pot that was cut off below the Confirm scene, a header that wrapped on phones, a pot that covered header links during a move, an opening that had only 52 frames a second, and one old test that expected a weaker answer after a "no".
+
+**What I did**
+
+- Wrote the brief: the three fixes and their tests, the opening, the scroll effects, the text animation, the ending as strings with a tune, the small touches in the app, and the rules for reduced motion, speed and layout.
 - Decided to have it built without reviewing the plan first.
