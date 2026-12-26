@@ -25,7 +25,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
     "genie:chat": "tsx scripts/genie-chat.ts",
-    "genie:try": "tsx scripts/genie-try.ts"
+    "genie:try": "tsx scripts/genie-try.ts",
+    "eval": "tsx scripts/eval.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "4.0.149",
