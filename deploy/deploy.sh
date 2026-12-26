@@ -47,8 +47,9 @@ app_failed() {
   echo "--- Last log lines of the app ---"
   compose logs --no-log-prefix --tail 40 app || true
   echo "---------------------------------"
-  [ -n "$PREVIOUS" ] || fail "The new version does not work. There is no earlier version to go back to."
-  fail "The new version does not work. Go back with: sudo ./deploy/deploy.sh $PREVIOUS"
+  [ -n "$PREVIOUS" ] || fail "The app does not work. Fix the problem above (often a value in $ENV_FILE) and run this again."
+  fail "The new version does not work. Is a value in $ENV_FILE wrong? Fix it and run this again." \
+    "Or go back with: sudo ./deploy/deploy.sh $PREVIOUS"
 }
 
 # Caddy needs a moment on its first start, so try a few times.
@@ -76,7 +77,7 @@ remove_old_images() {
 step "Check the server"
 [ $# -le 1 ] || fail "Usage: sudo ./deploy/deploy.sh [commit]"
 docker info >/dev/null 2>&1 || fail "Docker is not installed or not usable. Try again with sudo."
-docker compose version >/dev/null 2>&1 || fail "The Docker Compose plugin is missing. Install docker-compose-plugin."
+docker compose version >/dev/null 2>&1 || fail "The Docker Compose plugin is missing. Install docker-compose-plugin (with Ubuntu's own Docker: docker-compose-v2)."
 exec 9>.deploy.lock
 flock -n 9 || fail "Another deployment is running. Wait until it ends."
 touch "$HISTORY"
@@ -138,5 +139,7 @@ step "Finish"
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $commit" >>"$HISTORY"
 remove_old_images || echo "Warning: could not remove old images."
 echo "Done. Running version: $commit"
-echo "Logs: sudo docker logs -f twiggy-app-1"
+site=$(sed -n 's/^SITE_ADDRESSES=//p' "$ENV_FILE" | cut -d, -f1)
+echo "Now open https://$site/api/health (the first certificate can take a minute)."
+echo "Logs: sudo docker logs -f twiggy-app-1, and twiggy-caddy-1 for certificate problems"
 [ -z "$PREVIOUS" ] || echo "Go back to the version before: sudo ./deploy/deploy.sh $PREVIOUS"

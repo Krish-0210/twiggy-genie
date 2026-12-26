@@ -55,7 +55,7 @@ After getting new code, run `npm install`, `npm run db:migrate` and `npm run bui
 
 4. Open **Orders** to see the timeline move. In real time a 30-minute order takes 30 minutes; for a quick demo set `ORDER_STATUS_SPEEDUP=60` in `.env` and restart the app.
 
-The first four rows are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above ₹2,000 was not tried there. The no row was not tried with real Gemini either.
+The first four rows are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above ₹2,000 was not tried there. The no row was not tried there either, only through the API with real Gemini (see [What was checked](#what-was-checked)).
 
 ## The screens
 
@@ -327,7 +327,7 @@ The MCP server lets an assistant use Twiggy for the user of a bearer token. It i
 - A request with no `Origin` header connects. Most MCP clients send none.
 - A request with an `Origin` header connects only if its hostname is in `MCP_ALLOWED_ORIGIN_HOSTNAMES` (default `localhost,127.0.0.1,[::1]`). Otherwise it gets 403. Matching is by hostname only, ignoring the port.
 - **To allow the live domain,** add its bare hostname to that variable, for example `MCP_ALLOWED_ORIGIN_HOSTNAMES=localhost,127.0.0.1,[::1],twiggy.example.com`, and restart. No code change is needed.
-- An entry with a scheme, port or path (for example `https://twiggy.example.com` or `twiggy.example.com:443`) is invalid. Requests then fail with a server error, and the server log names `MCP_ALLOWED_ORIGIN_HOSTNAMES`.
+- An entry with a scheme, port or path (for example `https://twiggy.example.com` or `twiggy.example.com:443`) is invalid. The server then refuses to start, and its log names `MCP_ALLOWED_ORIGIN_HOSTNAMES`.
 
 ### Rate limit
 
@@ -655,7 +655,7 @@ In total 150,264 tokens and 28 requests to Gemini for 11 messages. The first out
 
 - In message 4 the model refused by itself and never tried `add_to_cart`, so the refusal in code (`DISH_CONTAINS_ALLERGEN`) was not what stopped it in this run. That refusal is covered by the automated tests.
 - The reply to message 2 had a warning emoji, and the reply to message 4 a list with "- " signs. They are the model's own text, shown as plain text.
-- **Not tried with real Gemini on the screen:** an order above ₹2,000, the Cancel button or a clear "no" (the no rule of stage 5B has only been run with the scripted model), and a failure of the model.
+- **Not tried with real Gemini on the screen:** an order above ₹2,000, the Cancel button or a clear "no" (a typed "no" was tried with real Gemini through the API, see [What was checked](#what-was-checked)), and a failure of the model.
 
 ## Chat API
 
@@ -1633,8 +1633,9 @@ The script ends with `Deployment stopped at: <step>` and a message above it. It 
 | `Could not pull ...` | GitHub Actions is not finished or failed, or the package is private. |
 | `The Caddyfile or SITE_ADDRESSES has a mistake` | Nothing was changed. Fix it and run again. |
 | `The database update failed` | The app was not switched; an old version, if any, still runs. Read the lines above: password, host name, security group, database. |
-| `The new version does not work` | The last log lines of the app are shown. There is **no automatic rollback**: run the command the message gives. The site is down until then. |
+| `The app does not work`, `The new version does not work` | The last log lines of the app are shown. There is **no automatic rollback**: fix `.env.production` and run it again, or run the go-back command the message gives. The site is down until then. |
 | `Caddy did not start` or `did not accept the Caddyfile` | Read the lines above. Is another program using port 80 or 443? |
+| `Done`, but the site does not open | Caddy could not get a certificate, or the port is closed. See `sudo docker logs twiggy-caddy-1`, and check DuckDNS and the security group (ports 80 and 443). |
 
 When the app itself refuses to start, its log says `Twiggy cannot start. Fix these variables:` and names them.
 
