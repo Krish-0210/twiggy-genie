@@ -1,0 +1,50 @@
+/* The box of the large word. The heading and the canvas fill it the same way. */
+.strings {
+  --tall: 1.65; /* on a narrow screen the letters are taller than the font, so the lines have room */
+
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: 2.6;
+}
+
+.word {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  font-size: 32.7cqi; /* the word is as wide as the box */
+  font-stretch: 75%;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: scaleY(var(--tall));
+}
+
+/* The canvas took its place. The heading stays for screen readers. */
+.strings[data-ready] .word {
+  opacity: 0;
+}
+
+.canvas {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+@media (min-width: 640px) {
+  .strings {
+    --tall: 1.3;
+
+    aspect-ratio: 3.3;
+  }
+}
+
+@media (min-width: 900px) {
+  .strings {
+    --tall: 1.05;
+
+    aspect-ratio: 4;
+  }
+}

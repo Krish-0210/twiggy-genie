@@ -1,32 +1,16 @@
-/* The only bright place of the page. The buttons change colours, so they stay readable. */
 .closing {
-  --focus: var(--on-action);
-
   display: grid;
-  gap: var(--space-5);
-  padding: var(--space-7) var(--edge);
-  color: var(--on-action);
-  background: var(--action);
-  overflow: clip; /* the empty space around the very large letters */
-}
-
-.closing h2 {
-  font-size: 34vw;
-  font-stretch: 75%;
-  font-weight: 800;
-  letter-spacing: -0.005em;
-  line-height: 0.86;
+  gap: var(--space-7);
+  align-content: center;
+  min-height: 72svh;
+  padding: var(--space-8) var(--edge);
+  background: var(--background);
+  overflow: clip; /* the canvas is a little higher than the word */
 }
 
 .closingText {
-  --action: var(--background);
-  --action-hover: var(--raised);
-  --action-press: var(--surface);
-  --on-action: var(--text);
-
   display: grid;
-  gap: var(--space-4);
-  justify-items: start;
+  gap: var(--space-5);
   font-size: var(--size-lead);
 }
 
@@ -35,25 +19,29 @@
   text-wrap: pretty;
 }
 
-.closingText p a {
-  color: inherit;
+.ways {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.ways a:not([class]) {
+  color: var(--caramel);
   font-weight: 600;
 }
 
 @media (min-width: 900px) {
-  .closing {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    min-height: 58svh;
-  }
-
-  .closing h2 {
-    font-size: 25.5vw;
-  }
-
   .closingText {
-    width: 300px;
-    padding-bottom: 1.6vw;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .closingText > p {
+    font-size: var(--size-title);
+  }
+
+  .ways {
+    justify-items: end;
   }
 }
