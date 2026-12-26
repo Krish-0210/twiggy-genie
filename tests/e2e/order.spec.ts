@@ -8,19 +8,7 @@ test("sign up, order with Genie, confirm and track", async ({ page }) => {
   const pageErrors: Error[] = [];
   page.on("pageerror", (error) => pageErrors.push(error)); // also hydration errors
 
-  await test.step("a new user signs up and arrives in the chat", async () => {
-    await page.goto("/chat");
-    await page.getByRole("link", { name: "Create an account" }).click();
-    await page.getByLabel("Name").fill("Asha Rao");
-    await page.getByLabel("Email").fill(`e2e-${randomUUID()}@example.com`);
-    await page.getByLabel("Password", { exact: true }).fill("a-long-password");
-    await page.getByLabel("City").selectOption("Bengaluru");
-    await page.getByRole("radio", { name: /^Vegetarian/ }).check();
-    await page.getByRole("checkbox", { name: "Peanut" }).check();
-    await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL("/chat");
-    await expect(page.getByRole("heading", { name: "What are you hungry for, Asha?" })).toBeVisible();
-  });
+  await test.step("a new user signs up and arrives in the chat", () => signUp(page));
 
   await test.step("Genie shows its steps and dish cards", async () => {
     await send(page, "something spicy under 400");
@@ -75,6 +63,66 @@ test("sign up, order with Genie, confirm and track", async ({ page }) => {
 
   expect(pageErrors).toEqual([]);
 });
+
+test("Cancel closes the bill for good, and a later yes orders nothing", async ({ page }) => {
+  await signUp(page);
+  const bill = page.getByRole("region", { name: "Order preview" });
+  await send(page, "one masala dosa please");
+  await bill.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("You said no, so this was not placed.")).toBeVisible();
+  await expect(page.getByText("Okay, I did not place anything.")).toBeVisible();
+  await expect(bill).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByText("You said no, so this was not placed.")).toBeVisible();
+  await expect(bill).toHaveCount(0);
+
+  // The scripted model shows a new bill, because it has none that it could place.
+  await send(page, "yes");
+  await expect(bill.getByRole("button", { name: "Confirm" })).toBeEnabled();
+  expect(await orders(page)).toHaveLength(0);
+});
+
+test("Confirm on an old bill in a second tab shows the new bill and orders nothing", async ({ page, context }) => {
+  await signUp(page);
+  const bill = page.getByRole("region", { name: "Order preview" });
+  const confirm = bill.getByRole("button", { name: "Confirm" });
+  await send(page, "one masala dosa please");
+  await expect(confirm).toBeEnabled();
+
+  const secondTab = await context.newPage();
+  await secondTab.goto("/chat");
+  await send(secondTab, "make it two");
+  const newBill = secondTab.getByRole("region", { name: "Order preview" });
+  await expect(newBill).toContainText("686");
+
+  await expect(bill).toContainText("343");
+  await confirm.click();
+  await expect(page.getByText("That bill is no longer open")).toBeVisible();
+  await expect(bill).toContainText("686");
+  await expect(page.getByRole("complementary", { name: "Cart" })).toContainText("686");
+  await expect(page.getByRole("listitem").filter({ hasText: /^You: yes/ })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message to Genie" })).toHaveValue("");
+  expect(await orders(page)).toHaveLength(0);
+
+  await confirm.click();
+  await expect(page.getByRole("region", { name: "Order placed" })).toBeVisible();
+  expect(await orders(page)).toHaveLength(1);
+});
+
+async function signUp(page: Page) {
+  await page.goto("/chat");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await page.getByLabel("Name").fill("Asha Rao");
+  await page.getByLabel("Email").fill(`e2e-${randomUUID()}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill("a-long-password");
+  await page.getByLabel("City").selectOption("Bengaluru");
+  await page.getByRole("radio", { name: /^Vegetarian/ }).check();
+  await page.getByRole("checkbox", { name: "Peanut" }).check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/chat");
+  await expect(page.getByRole("heading", { name: "What are you hungry for, Asha?" })).toBeVisible();
+}
 
 async function send(page: Page, text: string) {
   await page.getByRole("textbox", { name: "Message to Genie" }).fill(text);

@@ -18,7 +18,7 @@ export type DropReason =
   | "refused" // place_order said no. See code
   | "unknown" // nobody knows if the order was placed: send the user to Orders
   | "failed_turn"
-  | "declined"; // the user pressed Cancel
+  | "declined"; // the user said no, so the server closed it
 
 // messageId: the turn that shows the card. For high_value it is the turn of the second question.
 type CardOf = { messageId: string; preview: PreviewOutput; expiresAt: string };
@@ -36,13 +36,13 @@ export function confirmationCard(turns: Turn[], now: Date): ConfirmationCard {
   let preview: PreviewOutput | null = null; // the last one that was shown
 
   for (const turn of turns) {
-    if (turn.userText === CANCEL_MESSAGE) card = drop(card, "declined");
-
     for (const [index, event] of turn.events.entries()) {
       if (event.type === "order_preview") {
         preview = event.preview;
       } else if (event.type === "confirmation_request") {
         card = openCard(event, preview, turn.messageId);
+      } else if (event.type === "preview_closed") {
+        if (isOpen(card) && card.preview.confirmation_id === event.confirmation_id) card = drop(card, "declined");
       } else if (event.type === "tool_finished") {
         card = afterTool(card, event, turn.messageId);
       } else if (event.type === "order_updated" && hasJustPlaced(turn.events.slice(0, index))) {

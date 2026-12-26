@@ -5,6 +5,7 @@ import type { GenieEvent } from "./types";
 // A record and not a list, so a new event type on the server is a compile error here.
 const EVENT_TYPES: Record<GenieEvent["type"], true> = {
   turn_started: true,
+  preview_closed: true,
   text_delta: true,
   tool_started: true,
   tool_finished: true,

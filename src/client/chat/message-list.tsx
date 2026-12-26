@@ -5,7 +5,7 @@ import { AlertIcon, HandiIcon } from "@/client/ui/icons";
 import type { ConfirmationCard } from "./confirmation";
 import styles from "./message-list.module.css";
 import { Steps } from "./steps";
-import { TurnCards } from "./turn-cards";
+import { TurnCards, type TurnCardsProps } from "./turn-cards";
 import type { Turn } from "./types";
 
 type MessageListProps = {
@@ -14,7 +14,7 @@ type MessageListProps = {
   busy: boolean; // nothing can be sent now
   isReopened: boolean; // the page was opened while a reply was running
   now: Date;
-  onSend: (text: string) => void;
+  onSend: TurnCardsProps["onSend"];
   onReuse: (text: string) => void; // put an old message back into the box
 };
 

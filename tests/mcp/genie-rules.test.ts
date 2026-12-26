@@ -68,7 +68,7 @@ describe("an order below Rs 2,000", () => {
     await expectOrders(other.chat, { sent: 0, orders: 0 });
   });
 
-  test.each(["what's the ETA?", "no", "nahi, mat karo", "yes but make it two", "ok wait"])(
+  test.each(["what's the ETA?", "yes but make it two", "ok wait"])(
     'placing after "%s"',
     async (reply) => {
       const { chat } = await chatWithPreview();
@@ -77,6 +77,16 @@ describe("an order below Rs 2,000", () => {
       await expectOrders(chat, { sent: 0, orders: 0 });
     },
   );
+
+  // A clear no closes the preview, so there is nothing left to say yes to, now or later.
+  test.each(["no", "nahi, mat karo"])('placing after "%s", and after a yes that follows it', async (reply) => {
+    const { chat } = await chatWithPreview();
+    const afterNo = await chat.send(reply, [place(), place(FLAG), ASK]);
+    expect(afterNo.tools).toEqual(["place_order PREVIEW_REQUIRED", "place_order PREVIEW_REQUIRED"]);
+    const afterYes = await chat.send("yes", [place(), ASK]);
+    expect(afterYes.tools).toEqual(["place_order PREVIEW_REQUIRED"]);
+    await expectOrders(chat, { sent: 0, orders: 0 });
+  });
 
   test("placing the old preview after Genie changed the cart", async () => {
     const { chat } = await chatWithPreview();

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CANCEL_MESSAGE, canAnswer, confirmationCard, YES_MESSAGE } from "@/client/chat/confirmation";
 import { newTurn, turnFromSaved } from "@/client/chat/turns";
 import type { GenieEvent, Turn } from "@/client/chat/types";
-import { GATE_REFUSALS, isClearYes } from "@/server/genie/gate";
+import { GATE_REFUSALS, isClearNo, isClearYes } from "@/server/genie/gate";
 import {
   ask,
   BEFORE_EXPIRY,
@@ -21,6 +21,7 @@ import {
 } from "./chat-fixtures";
 
 const asked = liveTurn("m1", "One masala dosa please", NORMAL_ORDER);
+const closed = (id = "cnf_1"): GenieEvent => ({ type: "preview_closed", confirmation_id: id });
 const askedTwice = [asked, liveTurn("m2", YES_MESSAGE, HIGH_VALUE_ASKED)];
 
 const card = (turns: Turn[], now = BEFORE_EXPIRY) => confirmationCard(turns, now);
@@ -29,9 +30,9 @@ const cardAfter = (events: GenieEvent[], userText = "ok wait", before = [asked])
   card([...before, liveTurn("m9", userText, [...events, done()])]);
 
 describe("the messages of the buttons", () => {
-  it("are a clear yes and not a yes for the server", () => {
-    expect(isClearYes(YES_MESSAGE)).toBe(true);
-    expect(isClearYes(CANCEL_MESSAGE)).toBe(false);
+  it("are a clear yes and a clear no for the server", () => {
+    expect([isClearYes(YES_MESSAGE), isClearNo(YES_MESSAGE)]).toEqual([true, false]);
+    expect([isClearYes(CANCEL_MESSAGE), isClearNo(CANCEL_MESSAGE)]).toEqual([false, true]);
   });
 });
 
@@ -120,7 +121,7 @@ describe("above Rs 2,000", () => {
 
   it("is dropped by the same things as the first card", () => {
     expect(cardAfter(tool("add_to_cart"), "x", askedTwice)).toMatchObject({ state: "dropped", reason: "cart_changed" });
-    expect(cardAfter([], CANCEL_MESSAGE, askedTwice)).toMatchObject({ state: "dropped", reason: "declined" });
+    expect(cardAfter([closed()], CANCEL_MESSAGE, askedTwice)).toMatchObject({ state: "dropped", reason: "declined" });
   });
 });
 
@@ -169,13 +170,21 @@ describe("what drops the card", () => {
     expect(card([asked, cutOff])).toMatchObject({ state: "dropped", reason: "failed_turn" });
   });
 
-  it("our Cancel text, at once and only when it is exactly that", () => {
-    expect(card([asked, newTurn("m2", CANCEL_MESSAGE)])).toMatchObject({ state: "dropped", reason: "declined" });
-    expect(card([asked, newTurn("m2", "no, don't place it yet")]).state).toBe("order");
+  it("preview_closed of the server, at once and whatever the user wrote", () => {
+    const running = liveTurn("m2", "rehne do", [closed()]);
+    expect(card([asked, running])).toMatchObject({ state: "dropped", reason: "declined", messageId: "m1" });
+    expect(card([asked, turnFromSaved(savedTurn("m2", "rehne do", [closed(), done()]))])).toMatchObject({
+      reason: "declined",
+    });
+  });
+
+  it("but not the words alone, and not a closed preview with another id", () => {
+    expect(card([asked, newTurn("m2", CANCEL_MESSAGE)]).state).toBe("order");
+    expect(cardAfter([closed("cnf_0")])).toEqual(card([asked]));
   });
 
   it("and it stays dropped after more talk", () => {
-    const declined = liveTurn("m2", CANCEL_MESSAGE, [text("Okay."), done()]);
+    const declined = liveTurn("m2", CANCEL_MESSAGE, [closed(), text("Okay."), done()]);
     expect(cardAfter(tool("view_cart"), "ok", [asked, declined])).toMatchObject({ reason: "declined" });
   });
 });
@@ -194,7 +203,7 @@ describe("placed", () => {
   });
 
   it("is shown even after Cancel, because it is what really happened", () => {
-    const declined = liveTurn("m2", CANCEL_MESSAGE, [done()]);
+    const declined = liveTurn("m2", CANCEL_MESSAGE, [closed(), done()]);
     expect(card([asked, declined, liveTurn("m3", YES_MESSAGE, YES_PLACED)]).state).toBe("placed");
   });
 
@@ -216,7 +225,7 @@ describe("expiry", () => {
 
   it("does not change a dropped or placed card", () => {
     const late = new Date(end + 60_000);
-    expect(card([asked, newTurn("m2", CANCEL_MESSAGE)], late).state).toBe("dropped");
+    expect(card([asked, liveTurn("m2", CANCEL_MESSAGE, [closed()])], late).state).toBe("dropped");
     expect(card([asked, liveTurn("m2", YES_MESSAGE, YES_PLACED)], late).state).toBe("placed");
   });
 

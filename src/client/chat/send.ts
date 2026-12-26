@@ -13,11 +13,15 @@ export const POLL_MS = 2_000;
 export const SILENCE_MS = 90_000;
 const CHECK_TIMEOUT_MS = 15_000; // the same for one look at the chat
 
-export type Message = { messageId: string; text: string };
+export type Message = {
+  messageId: string;
+  text: string;
+  confirmationId?: string; // the bill that a Confirm button belongs to. The server refuses any other
+};
 
 // A new id for each new message. "Send again" must pass the old Message object instead.
-export function newMessage(text: string): Message {
-  return { messageId: crypto.randomUUID(), text: text.trim() };
+export function newMessage(text: string, confirmationId?: string): Message {
+  return { messageId: crypto.randomUUID(), text: text.trim(), confirmationId };
 }
 
 export type CheckDeps = {
@@ -39,6 +43,7 @@ export type SendResult =
   | { kind: "loaded"; conversation: Conversation } // the message was received: show the saved chat
   | { kind: "not_received"; conversation: Conversation } // offer "Send again"
   | { kind: "busy"; error: ApiError; conversation: Conversation } // free now. Keep the text in the box
+  | { kind: "old_bill"; error: ApiError; conversation: Conversation } // not received. Show the current bill
   | { kind: "refused"; error: ApiError } // not received. Keep the text. May have retryAfterSeconds
   | { kind: "stopped" }; // logged out or the screen was left: nothing more to show
 
@@ -68,6 +73,11 @@ export async function sendMessage(message: Message, deps: SendDeps): Promise<Sen
       deps.onChatBusy();
       const conversation = await waitUntilIdle(deps);
       return conversation ? { kind: "busy", error: answer, conversation } : { kind: "stopped" };
+    }
+    case "CONFIRMATION_NOT_OPEN": {
+      // The user has to see the current bill before they say yes again.
+      const conversation = await waitUntilIdle(deps);
+      return conversation ? { kind: "old_bill", error: answer, conversation } : { kind: "stopped" };
     }
     default:
       return { kind: "refused", error: answer };
@@ -126,7 +136,12 @@ async function post(message: Message, deps: SendDeps): Promise<"done" | "unclear
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message_id: message.messageId, message: message.text }),
+      // JSON leaves out a confirmation_id that is undefined.
+      body: JSON.stringify({
+        message_id: message.messageId,
+        message: message.text,
+        confirmation_id: message.confirmationId,
+      }),
       credentials: "same-origin",
       cache: "no-store",
       signal: AbortSignal.any([deps.signal, silence.signal]), // stops the request and the stream

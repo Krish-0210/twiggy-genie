@@ -65,7 +65,13 @@ export function createChatHandlers(deps: ChatDeps) {
             now: deps.now,
             logModelCall: (call) => console.info(formatModelCall(call)),
           },
-          { userId: user.id, profile: toProfileJson(user), messageId: input.message_id, text: input.message },
+          {
+            userId: user.id,
+            profile: toProfileJson(user),
+            messageId: input.message_id,
+            text: input.message,
+            confirmationId: input.confirmation_id,
+          },
         );
         // The chat is locked now, so nothing may stop us from running the turn.
         return streamTurn(started, deps.keepAlive);

@@ -50,6 +50,10 @@ const MESSAGES: Record<ErrorCode | GenieErrorCode | GateRefusalCode | OtherCode,
   },
   CHAT_BUSY: { title: "Genie is still answering", hint: "One moment, then send your message again." },
   DUPLICATE_MESSAGE: { title: "This message was already received", hint: "The reply is in the chat." },
+  CONFIRMATION_NOT_OPEN: {
+    title: "That bill is no longer open",
+    hint: "Your yes was not used. Look at the new bill in the chat, or ask Genie for a fresh one.",
+  },
   CHAT_RATE_LIMITED: { title: "That was a lot of messages", hint: "Take a short break, then send it again." },
   GENIE_BUSY: { title: "Genie has many guests right now", hint: "Your cart is safe. Try again in a minute." },
   GENIE_DAILY_LIMIT: {
@@ -83,7 +87,7 @@ const MESSAGES: Record<ErrorCode | GenieErrorCode | GateRefusalCode | OtherCode,
   CONFIRMATION_EXPIRED: { title: "The preview has expired", hint: "Ask Genie for a fresh preview." },
   CART_CHANGED: { title: "Your cart changed after the preview", hint: "Ask Genie for a fresh preview." },
   ADDRESS_CHANGED: { title: "Your address changed after the preview", hint: "Ask Genie for a fresh preview." },
-  EXTRA_CONFIRMATION_REQUIRED: { title: "Above Rs 2,000 we ask twice", hint: "Check the total, then say yes once more." },
+  EXTRA_CONFIRMATION_REQUIRED: { title: "Above ₹2,000 we ask twice", hint: "Check the total, then say yes once more." },
 
   // Orders
   ORDER_NOT_FOUND: { title: "We could not find this order", hint: "Your orders are listed under Orders." },
@@ -100,7 +104,7 @@ const MESSAGES: Record<ErrorCode | GenieErrorCode | GateRefusalCode | OtherCode,
   PREVIEW_REQUIRED: { title: "A preview is needed first", hint: "Ask Genie for a fresh preview." },
   CONFIRM_IN_LATER_TURN: { title: "You have to see the preview first", hint: "Read it, then say yes." },
   USER_YES_REQUIRED: { title: "Genie needs a clear yes", hint: "Nothing was ordered. Say yes, or say what to change." },
-  HIGH_VALUE_NOT_ASKED: { title: "Above Rs 2,000 we ask twice", hint: "Nothing was ordered yet." },
+  HIGH_VALUE_NOT_ASKED: { title: "Above ₹2,000 we ask twice", hint: "Nothing was ordered yet." },
 };
 
 export function messageFor(code: string): Message {

@@ -96,8 +96,8 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
               busy={!chat.canSend}
               isReopened={activity === "opening"}
               now={chat.now}
-              onSend={(text) => {
-                chat.sendText(text);
+              onSend={(text, confirmationId) => {
+                chat.sendText(text, confirmationId);
                 goToMessages();
               }}
               onReuse={fillBox}

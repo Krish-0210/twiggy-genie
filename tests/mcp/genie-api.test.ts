@@ -369,6 +369,72 @@ describe("the same message again", () => {
   });
 });
 
+describe("the bill that a Confirm belongs to", () => {
+  const confirm = (api: Api, token: string, confirmation_id: string, message_id: string = randomUUID()) =>
+    post(api, bearer(token), { message_id, message: "yes", confirmation_id });
+  const idOf = (events: GenieEvent[]) => eventOf(events, "confirmation_request").confirmation_id;
+
+  test("the open bill is placed, the one before it is refused and nothing is saved", async () => {
+    const { token, userId } = await newUser();
+    const api = createApi({ script: [...ORDER_STEPS, preview, say("A new bill."), ...PLACE_STEPS] });
+    const oldId = idOf(await eventsOf(await send(api, token, "one mysore dosa")));
+    const newId = idOf(await eventsOf(await send(api, token, "show it again")));
+    const before = await load(api, token);
+
+    const messageId = randomUUID();
+    const error = await expectError(await confirm(api, token, oldId, messageId), 409, "CONFIRMATION_NOT_OPEN");
+    expect(error.next_step).toContain("look at the new bill");
+    expect(await load(api, token)).toEqual(before);
+    expect(await orderCountFor(userId)).toBe(0);
+
+    await eventsOf(await confirm(api, token, newId, messageId)); // the refused id was not used up
+    expect(await orderCountFor(userId)).toBe(1);
+    await expectError(await confirm(api, token, newId), 409, "CONFIRMATION_NOT_OPEN"); // already placed
+    expect(await orderCountFor(userId)).toBe(1);
+  });
+
+  test("both yeses above Rs 2,000 may carry the id", async () => {
+    const { token, userId } = await newUser({ diet: "veg", city: "Pune", budget: 5000 });
+    const api = createApi({
+      script: [
+        ...[add("D1001", 9), preview, say("Shall I place it?")],
+        ...[place(), say("Are you sure?")],
+        ...[place({ confirm_high_value: true }), say("Placed.")],
+      ],
+    });
+    const id = idOf(await eventsOf(await send(api, token, "nine jeera rice")));
+    const second = await eventsOf(await confirm(api, token, id));
+    expect(eventOf(second, "confirmation_request")).toMatchObject({ kind: "high_value", confirmation_id: id });
+    await eventsOf(await confirm(api, token, id));
+    expect(await orderCountFor(userId)).toBe(1);
+  });
+
+  test("a no closes the bill, also when the turn then fails, and it is saved with the chat", async () => {
+    const { token, userId } = await newUser();
+    const api = createApi({ script: [...ORDER_STEPS, [{ failWith: providerError(400) }]] });
+    const confirmation_id = idOf(await eventsOf(await send(api, token, "one mysore dosa")));
+
+    const no = await eventsOf(await send(api, token, "cancel it"));
+    expect(no[1]).toEqual({ type: "preview_closed", confirmation_id });
+    expect(no.at(-1)).toMatchObject({ type: "done", status: "failed" });
+    expect((await load(api, token)).turns[1].events).toEqual(no);
+
+    await expectError(await confirm(api, token, confirmation_id), 409, "CONFIRMATION_NOT_OPEN");
+    api.script.push([{ tool: "place_order", args: { confirmation_id } }], say("I need a new preview."));
+    const yes = await eventsOf(await send(api, token, "yes"));
+    expect(eventOf(yes, "tool_finished").code).toBe("PREVIEW_REQUIRED");
+    expect(await orderCountFor(userId)).toBe(0);
+  });
+
+  test("the bill of another user is refused", async () => {
+    const [mine, other] = [await newUser(), await newUser()];
+    const api = createApi({ script: [...ORDER_STEPS, ...ORDER_STEPS] });
+    const theirs = idOf(await eventsOf(await send(api, other.token, "one mysore dosa")));
+    await eventsOf(await send(api, mine.token, "one mysore dosa"));
+    await expectError(await confirm(api, mine.token, theirs), 409, "CONFIRMATION_NOT_OPEN");
+  });
+});
+
 describe("the message limit", () => {
   test("the 11th message in a minute gets 429, for every token of that user and nobody else", async () => {
     const account = await signUpToken();
@@ -539,6 +605,11 @@ describe("refused requests", () => {
       { message_id, message: "x".repeat(1001) },
       { message_id, message: "a\u0000b" },
       { message_id, message: "hello", user_id: randomUUID() },
+      { message_id, message: "yes", confirmation_id: "" },
+      { message_id, message: "yes", confirmation_id: null },
+      { message_id, message: "yes", confirmation_id: ["c1"] },
+      { message_id, message: "yes", confirmation_id: "x".repeat(101) },
+      { message_id, message: "yes", confirmationId: "c1" },
       [],
       "null",
     ];

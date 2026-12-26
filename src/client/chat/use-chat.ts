@@ -145,6 +145,7 @@ export function useChat() {
       if (saved) turn = turnFromSaved(saved);
       if (result.kind === "not_received") setProblem({ kind: "not_received", message });
       if (result.kind === "busy") setProblem({ kind: "was_busy" });
+      if (result.kind === "old_bill") setProblem({ kind: "refused", error: result.error });
     }
     // After a broken connection or a failed turn we may have missed a change.
     if (result.kind !== "done" || turn.status === "failed") void loadCart();
@@ -188,8 +189,10 @@ export function useChat() {
     checkNow: pause.skip,
     sendDraft: () => canSend && draft.trim() !== "" && void send(newMessage(draft), true),
     // For the buttons of the cards.
-    sendText: (text: string) => canSend && void send(newMessage(text), false),
-    // The same message with the same id, so the server can never run it twice.
-    sendAgain: () => problem?.kind === "not_received" && void send(problem.message, true),
+    sendText: (text: string, confirmationId?: string) => canSend && void send(newMessage(text, confirmationId), false),
+    // The same message with the same id, so the server can never run it twice. The yes of a Confirm
+    // button never goes into the box: typed again, it would no longer belong to its bill.
+    sendAgain: () =>
+      problem?.kind === "not_received" && void send(problem.message, problem.message.confirmationId === undefined),
   };
 }

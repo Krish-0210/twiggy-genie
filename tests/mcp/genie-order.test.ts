@@ -86,6 +86,55 @@ describe("ordering", () => {
   });
 });
 
+// The user said no, and the model does not listen: it uses the id of the closed preview.
+describe("a clear no", () => {
+  test.each(["no, don't place it", "nahi, rehne do"])("%j closes the preview, and a later yes orders nothing", async (no) => {
+    const chat = await startChat();
+    const first = await chat.send("one mysore dosa", [add("D0001"), preview, say("Shall I place it?")]);
+    const { confirmation_id } = eventOf(first.events, "order_preview").preview;
+
+    const second = await chat.send(no, [place(), say("Okay, not placed.")]);
+    expect(second.events.slice(0, 2)).toEqual([
+      expect.objectContaining({ type: "turn_started" }),
+      { type: "preview_closed", confirmation_id },
+    ]);
+    expect(second.tools).toEqual(["place_order PREVIEW_REQUIRED"]);
+    expect(second.events.map((event) => event.type)).not.toContain("confirmation_request");
+
+    const third = await chat.send("yes", [place(), say("I need a new preview.")]);
+    expect(third.tools).toEqual(["place_order PREVIEW_REQUIRED"]);
+    expect([chat.placeCallsSent(), await chat.orderCount()]).toEqual([0, 0]);
+    expect(await chat.cart()).toEqual({ D0001: 1 });
+
+    // With a fresh preview the user can still order.
+    await chat.send("show the bill", [preview, say("Shall I place it?")]);
+    await chat.send("yes", [place(), say("Placed.")]);
+    expect(await chat.orderCount()).toBe(1);
+  });
+
+  test("to the second question above Rs 2,000 closes it too", async () => {
+    const chat = await startChat(HIGH_VALUE_USER);
+    await chat.send("nine jeera rice", [add("D1001", 9), preview, say("Shall I place it?")]);
+    await chat.send("yes", [place(), say("This is Rs 2,052. Are you sure?")]);
+    const no = await chat.send("no", [say("Okay, not placed.")]);
+    expect(eventOf(no.events, "preview_closed").type).toBe("preview_closed");
+
+    const yes = await chat.send("yes", [place({ confirm_high_value: true }), say("I need a new preview.")]);
+    expect(yes.tools).toEqual(["place_order PREVIEW_REQUIRED"]);
+    expect(chat.placeCallsSent()).toBe(1); // only the first yes, which asked the second question
+    expect(await chat.orderCount()).toBe(0);
+  });
+
+  test("a wish that starts with no closes nothing", async () => {
+    const chat = await startChat();
+    await chat.send("one mysore dosa", [add("D0001"), preview, say("Shall I place it?")]);
+    const talk = await chat.send("no peanuts", [say("It has none. Shall I place it?")]);
+    expect(talk.events.map((event) => event.type)).toEqual(["turn_started", "text_delta", "done"]);
+    await chat.send("yes", [place(), say("Placed.")]);
+    expect(await chat.orderCount()).toBe(1);
+  });
+});
+
 describe("a dish that the user may not eat", () => {
   type Search = { restaurants: { id: string; name: string }[]; empty_reason: { filter: string } | null };
   const search = (q: string): FakeStep => [{ tool: "search_restaurants", args: { q } }];

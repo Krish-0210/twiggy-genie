@@ -18,10 +18,18 @@ export type TurnRef = { userId: string; turn: number };
 // modelMessages is null for a turn that never ended, because the server stopped.
 export type PastTurn = { userText: string; modelMessages: ModelMessage[] | null };
 
+export type BeginTurnInput = {
+  userId: string;
+  messageId: string;
+  userText: string;
+  confirmationId?: string; // the bill on the user's screen, when they pressed Confirm
+};
+
 export type BegunTurn = {
   turn: number;
   gate: GateState;
   history: PastTurn[]; // the last HISTORY_MAX_TURNS turns before this one, oldest first
+  closedPreviewId: string | null; // the open preview that this message said no to. gate is without it
 };
 
 export type FinishedTurn = {
@@ -53,7 +61,10 @@ export type ConversationStore = {
   // Takes the lock and starts the next turn, in one step. Throws DUPLICATE_MESSAGE when this user
   // already sent this id, and otherwise CHAT_BUSY while another turn holds the lock. A turn that
   // is still running after its lock ran out is marked as failed, and its preview is dropped.
-  beginTurn(input: { userId: string; messageId: string; userText: string }): Promise<BegunTurn>;
+  // Then openTurn (gate.ts) looks at the message, and its gate is saved with the new turn: a clear
+  // no closes the preview. When confirmationId is not the open preview, this throws
+  // CONFIRMATION_NOT_OPEN and changes nothing.
+  beginTurn(input: BeginTurnInput): Promise<BegunTurn>;
   // Both throw and change nothing unless this turn is still the running one. So a late save can
   // never overwrite a newer turn, and a tool call whose state was not saved is not sent.
   saveGate(ref: TurnRef, gate: GateState): Promise<void>;
@@ -82,6 +93,7 @@ export type GenieMessage = {
   profile: GenieProfile;
   messageId: string;
   text: string;
+  confirmationId?: string; // see BeginTurnInput
 };
 
 export type MessageResult = Omit<FinishedTurn, "gate" | "modelMessages"> & { turn: number };
@@ -98,11 +110,12 @@ export async function sendMessage(deps: GenieDeps & { emit: Emit }, message: Gen
   return started.run(deps.emit);
 }
 
-// The first half: a busy chat or a repeated message is refused here, before any event is sent.
+// The first half: a busy chat, a repeated message or a yes to an old bill is refused here, before
+// any event is sent.
 // The chat API can still answer with a normal HTTP status then.
 export async function startMessage(deps: GenieDeps, message: GenieMessage): Promise<StartedMessage> {
-  const { userId, messageId, text } = message;
-  const begun = await deps.store.beginTurn({ userId, messageId, userText: text });
+  const { userId, messageId, text, confirmationId } = message;
+  const begun = await deps.store.beginTurn({ userId, messageId, userText: text, confirmationId });
   return { turn: begun.turn, run: (emit) => runMessage(deps, message, begun, emit) };
 }
 
@@ -129,6 +142,7 @@ async function runMessage(
   }
 
   emit({ type: "turn_started", turn, message_id: message.messageId });
+  if (begun.closedPreviewId !== null) emit({ type: "preview_closed", confirmation_id: begun.closedPreviewId });
 
   const outcome = await runTurn({
     model: deps.model,

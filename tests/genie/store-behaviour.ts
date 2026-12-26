@@ -53,6 +53,7 @@ export function finished(changes: Partial<FinishedTurn> = {}): FinishedTurn {
 
 const DUPLICATE = { code: "DUPLICATE_MESSAGE" };
 const BUSY = { code: "CHAT_BUSY" };
+const NOT_OPEN = { code: "CONFIRMATION_NOT_OPEN", status: 409 };
 
 export function describeStore(
   name: string,
@@ -72,6 +73,8 @@ export function describeStore(
 
     const begin = (userText = "hi", messageId: string = randomUUID(), user = userId) =>
       store.beginTurn({ userId: user, messageId, userText });
+    const confirm = (confirmationId: string, messageId: string = randomUUID()) =>
+      store.beginTurn({ userId, messageId, userText: "yes", confirmationId });
 
     // One whole turn. Returns its number.
     async function runTurn(userText: string, changes: Partial<FinishedTurn> = {}): Promise<number> {
@@ -82,7 +85,7 @@ export function describeStore(
 
     it("starts at turn 1 with an empty gate, and has nothing to load before that", async () => {
       expect(await store.load(userId)).toEqual({ busy: false, turns: [] });
-      expect(await begin()).toEqual({ turn: 1, gate: EMPTY_GATE, history: [] });
+      expect(await begin()).toEqual({ turn: 1, gate: EMPTY_GATE, history: [], closedPreviewId: null });
     });
 
     it("saves a finished turn, gives it back and releases the lock", async () => {
@@ -105,6 +108,7 @@ export function describeStore(
         turn: 2,
         gate: result.gate,
         history: [{ userText: "order dal", modelMessages: result.modelMessages }],
+        closedPreviewId: null,
       });
     });
 
@@ -135,6 +139,7 @@ export function describeStore(
         turn: 2,
         gate: { preview: null, uncertain: "order" },
         history: [{ userText: "place it", modelMessages: null }],
+        closedPreviewId: null,
       });
       const { turns } = await store.load(userId);
       expect(turns.map((row) => row.status)).toEqual(["failed", "running"]);
@@ -164,11 +169,85 @@ export function describeStore(
       await expect(store.finishTurn({ userId, turn }, finished())).rejects.toThrow("not running");
     });
 
+    it("a clear no closes the preview when the message is accepted, and it stays closed", async () => {
+      await runTurn("order dal", { gate: gateWithPreview("c1", 1, "cart") });
+      const closed = { preview: null, uncertain: "cart" };
+      expect(await begin("cancel it")).toMatchObject({ turn: 2, gate: closed, closedPreviewId: "c1" });
+
+      // The gate was saved with the turn: also a crash before anything else keeps it closed.
+      time += CHAT_LOCK_MS;
+      expect(await begin("yes")).toMatchObject({ turn: 3, gate: closed, closedPreviewId: null });
+      time += CHAT_LOCK_MS;
+      await expect(confirm("c1")).rejects.toMatchObject(NOT_OPEN);
+    });
+
+    it("anything but a clear no, and no id, leaves the preview open", async () => {
+      const gate = gateWithPreview("c1", 1);
+      await runTurn("order dal", { gate });
+      for (const text of ["no peanuts", "yes"]) {
+        const begun = await begin(text);
+        expect(begun).toMatchObject({ gate, closedPreviewId: null });
+        await store.finishTurn({ userId, turn: begun.turn }, finished({ gate }));
+      }
+    });
+
+    it("the id of the open preview is accepted", async () => {
+      const gate = gateWithPreview("c1", 1);
+      await runTurn("order dal", { gate });
+      expect(await confirm("c1")).toMatchObject({ turn: 2, gate, closedPreviewId: null });
+    });
+
+    it("any other id is refused, stores no turn and leaves the open preview alone", async () => {
+      const gate = gateWithPreview("c2", 1);
+      await runTurn("order dal", { gate });
+      const before = await store.load(userId);
+      await expect(confirm("c1", "m-old")).rejects.toMatchObject(NOT_OPEN);
+      expect(await store.load(userId)).toEqual(before);
+
+      // Not saved, so the same message id is still free.
+      expect(await confirm("c2", "m-old")).toMatchObject({ turn: 2, gate });
+    });
+
+    it("an expired id is refused from the exact moment it expires", async () => {
+      const gate = gateWithPreview("c1", 1);
+      await runTurn("order dal", { gate });
+      time = Date.parse(gate.preview!.details.expires_at);
+      await expect(confirm("c1")).rejects.toMatchObject(NOT_OPEN);
+      time -= 1;
+      expect(await confirm("c1")).toMatchObject({ turn: 2, gate });
+    });
+
+    it("an id in a chat without any preview is refused", async () => {
+      await expect(confirm("c1")).rejects.toMatchObject(NOT_OPEN);
+      expect(await store.load(userId)).toEqual({ busy: false, turns: [] });
+    });
+
+    it("an id after a crash is refused, because that preview is dropped", async () => {
+      const { turn } = await begin("order dal");
+      await store.saveGate({ userId, turn }, gateWithPreview("c1", turn));
+      time += CHAT_LOCK_MS;
+      await expect(confirm("c1")).rejects.toMatchObject(NOT_OPEN);
+      expect(await begin("hello?")).toMatchObject({ turn: 2, gate: EMPTY_GATE });
+      expect((await store.load(userId)).turns.map((row) => row.status)).toEqual(["failed", "running"]);
+    });
+
+    it("a repeated message and a busy chat are answered before the id is looked at", async () => {
+      const { turn } = await begin("order dal", "m1");
+      await expect(confirm("old", "m1")).rejects.toMatchObject(DUPLICATE);
+      await expect(confirm("old")).rejects.toMatchObject(BUSY);
+      // A no to a busy chat closes nothing.
+      await expect(begin("no")).rejects.toMatchObject(BUSY);
+      const gate = gateWithPreview("c1", 1);
+      await store.finishTurn({ userId, turn }, finished({ gate }));
+      await expect(begin("no", "m1")).rejects.toMatchObject(DUPLICATE);
+      expect((await begin()).gate).toEqual(gate);
+    });
+
     it("clear deletes the turns and the preview, and keeps the turn number and uncertain", async () => {
       await runTurn("hi", { gate: gateWithPreview("c1", 1, "cart") });
       await store.clear(userId);
       expect(await store.load(userId)).toEqual({ busy: false, turns: [] });
-      expect(await begin()).toEqual({ turn: 2, gate: { preview: null, uncertain: "cart" }, history: [] });
+      expect(await begin()).toEqual({ turn: 2, gate: { preview: null, uncertain: "cart" }, history: [], closedPreviewId: null });
     });
 
     it("clear is refused while a turn runs, and fine for a user without a chat", async () => {
@@ -193,14 +272,14 @@ export function describeStore(
       const { turn } = await begin("yes", "yes-id");
       await store.finishTurn({ userId, turn }, finished({ gate: gateWithPreview("c1", 1) }));
       await store.clear(userId);
-      expect(await begin("yes", "yes-id")).toEqual({ turn: 3, gate: EMPTY_GATE, history: [] });
+      expect(await begin("yes", "yes-id")).toEqual({ turn: 3, gate: EMPTY_GATE, history: [], closedPreviewId: null });
     });
 
     it("keeps two users apart, also with the same message id", async () => {
       const other = await newUserId();
       await begin("mine", "same");
       const theirs = await begin("theirs", "same", other);
-      expect(theirs).toEqual({ turn: 1, gate: EMPTY_GATE, history: [] });
+      expect(theirs).toEqual({ turn: 1, gate: EMPTY_GATE, history: [], closedPreviewId: null });
       await store.finishTurn({ userId: other, turn: 1 }, finished({ gate: gateWithPreview("c2", 1) }));
 
       expect((await store.load(other)).turns.map((row) => row.userText)).toEqual(["theirs"]);

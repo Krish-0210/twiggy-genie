@@ -4,7 +4,7 @@
 import type { ModelMessage } from "ai";
 import type { ConversationStore, LoadedTurn, TurnRef } from "./conversation";
 import { genieError } from "./errors";
-import { clearChat, EMPTY_GATE, endTurn, type GateState } from "./gate";
+import { clearChat, EMPTY_GATE, endTurn, type GateState, openTurn } from "./gate";
 import { CHAT_LOCK_MS, HISTORY_MAX_TURNS, LOAD_MAX_TURNS } from "./limits";
 
 type Turn = LoadedTurn & { modelMessages: ModelMessage[] | null };
@@ -33,17 +33,20 @@ export function createMemoryStore(now: () => Date = () => new Date()): Conversat
   }
 
   return {
-    async beginTurn({ userId, messageId, userText }) {
+    async beginTurn({ userId, messageId, userText, confirmationId }) {
       const conversation = conversationOf(userId);
       if (conversation.turns.some((turn) => turn.messageId === messageId)) throw genieError("DUPLICATE_MESSAGE");
       if (isBusy(conversation)) throw genieError("CHAT_BUSY");
 
       // The lock is free, so a turn that is still running was left behind.
       const leftover = conversation.turns.find((turn) => turn.status === "running");
-      if (leftover) {
-        leftover.status = "failed";
-        conversation.gate = endTurn(conversation.gate, false);
-      }
+      const gate = leftover ? endTurn(conversation.gate, false) : conversation.gate;
+      const opening = openTurn(gate, { userText, confirmationId, now: now() });
+      if (!opening.ok) throw genieError("CONFIRMATION_NOT_OPEN");
+
+      // Nothing was changed before this line, so a refused message leaves the chat as it was.
+      if (leftover) leftover.status = "failed";
+      conversation.gate = opening.gate;
 
       const history = conversation.turns
         .slice(-HISTORY_MAX_TURNS)
@@ -60,7 +63,8 @@ export function createMemoryStore(now: () => Date = () => new Date()): Conversat
         createdAt: now(),
         modelMessages: null,
       });
-      return { turn: conversation.turn, gate: copy(conversation.gate), history };
+      const { closedPreviewId } = opening;
+      return { turn: conversation.turn, gate: copy(conversation.gate), history, closedPreviewId };
     },
 
     async saveGate(ref, gate) {

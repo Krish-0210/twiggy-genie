@@ -117,6 +117,9 @@ export function createPrinter(mainModel: string) {
 
   function printEvent(event: GenieEvent): void {
     switch (event.type) {
+      case "preview_closed":
+        line("  The order preview is closed, because the user said no.");
+        break;
       case "text_delta":
         if (!inReply) process.stdout.write("Genie: ");
         process.stdout.write(event.text.replace(/^\n+/, inReply ? "$&" : ""));

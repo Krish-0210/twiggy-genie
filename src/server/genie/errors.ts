@@ -19,6 +19,11 @@ export const GENIE_ERROR_INFO = {
     message: "This message was already received, so it was not run again.",
     nextStep: "Load the conversation to see the reply. Use a new message_id for a new message.",
   },
+  CONFIRMATION_NOT_OPEN: {
+    status: 409,
+    message: "This order preview is not open any more, so nothing was confirmed.",
+    nextStep: "Load the conversation and look at the new bill. Confirm that one, or ask Genie for a fresh preview.",
+  },
   CHAT_RATE_LIMITED: {
     status: 429,
     message: "You are sending messages too quickly.",

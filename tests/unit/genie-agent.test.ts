@@ -591,8 +591,54 @@ describe("busy, repeated and lost", () => {
     clock += CHAT_LOCK_MS;
     await store.clear(USER);
     await expect(store.saveGate({ userId: USER, turn: old.turn }, EMPTY_GATE)).rejects.toThrow();
-    expect(await begin("b")).toEqual({ turn: 2, gate: { preview: null, uncertain: "order" }, history: [] });
+    expect(await begin("b")).toEqual({ turn: 2, gate: { preview: null, uncertain: "order" }, history: [], closedPreviewId: null });
     await expect(store.saveGate({ userId: USER, turn: old.turn }, EMPTY_GATE)).rejects.toThrow();
+  });
+});
+
+describe("a no, and a yes to another bill", () => {
+  test("a clear no closes the preview before the model runs, and a later yes places nothing", async () => {
+    const steps = [...PREVIEW_STEPS, PLACE, say("Okay."), PLACE, say("I need a new preview.")];
+    const { send, mcp, model, store, events } = chat({ steps });
+    await send("order it for me");
+    events.length = 0;
+
+    await send("no, don't place it");
+    expect(events[1]).toEqual({ type: "preview_closed", confirmation_id: "c1" });
+    expect(types(events)).not.toContain("confirmation_request");
+    expect(stateOf(model.calls[2]).open_preview).toBeNull();
+    expect((await store.load(USER)).turns[1].events).toEqual(events.filter(({ type }) => type !== "text_delta"));
+
+    await send("yes");
+    expect(sentTools(mcp)).toEqual(["preview_order"]); // both tries to place it were stopped
+  });
+
+  test("it stays closed when the turn of the no fails", async () => {
+    const steps = [...PREVIEW_STEPS, [{ failWith: providerError(400) }], PLACE, say("I need a new preview.")];
+    const { send, mcp, deps, message } = chat({ steps });
+    await send("order it for me");
+    expect(await send("cancel")).toMatchObject({ status: "failed" });
+    await expect(startMessage(deps, { ...message("yes"), confirmationId: "c1" })).rejects.toMatchObject({
+      code: "CONFIRMATION_NOT_OPEN",
+    });
+    await send("yes");
+    expect(sentTools(mcp)).toEqual(["preview_order"]);
+  });
+
+  test("a yes places the order only with the id of the open bill, or without one", async () => {
+    for (const confirmationId of ["c1", undefined]) {
+      const { send, mcp, deps, message, events } = chat({ steps: [...PREVIEW_STEPS, PLACE, say("Placed!")] });
+      await send("order it for me");
+      events.length = 0;
+      const emit = (event: GenieEvent) => void events.push(event);
+      await expect(sendMessage({ ...deps, emit }, { ...message("yes"), confirmationId: "c0" })).rejects.toMatchObject({
+        code: "CONFIRMATION_NOT_OPEN",
+      });
+      expect([events, sentTools(mcp)]).toEqual([[], ["preview_order"]]);
+
+      await sendMessage({ ...deps, emit }, { ...message("yes"), confirmationId });
+      expect(sentTools(mcp)).toEqual(["preview_order", "place_order"]);
+    }
   });
 });
 

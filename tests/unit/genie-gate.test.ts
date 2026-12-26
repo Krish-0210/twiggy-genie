@@ -8,7 +8,9 @@ import {
   EMPTY_GATE,
   endTurn,
   type GateState,
+  isClearNo,
   isClearYes,
+  openTurn,
   unexpiredPreview,
 } from "@/server/genie/gate";
 import type { ToolName } from "@/server/mcp/descriptions";
@@ -83,6 +85,50 @@ function highValueAskedChat(): Chat {
   chat.place(refused("EXTRA_CONFIRMATION_REQUIRED"));
   return chat;
 }
+
+describe("the start of a turn", () => {
+  const BEFORE = new Date(Date.parse(EXPIRES_AT) - 1);
+  const open = (state: GateState, userText: string, confirmationId?: string, now = BEFORE) =>
+    openTurn(state, { userText, confirmationId, now });
+
+  test("a clear no closes the open preview, and a later yes cannot place it", () => {
+    for (const chat of [previewedChat(), highValueAskedChat()]) {
+      const opening = open(chat.state, "no, don't place it");
+      expect(opening).toEqual({ ok: true, gate: EMPTY_GATE, closedPreviewId: "c1" });
+      if (opening.ok) chat.state = opening.gate;
+      const sent = chat.sent;
+      expect(chat.user("yes").place()).toBe("PREVIEW_REQUIRED");
+      expect(chat.place(ok(), { confirm_high_value: true })).toBe("PREVIEW_REQUIRED");
+      expect(chat.sent).toBe(sent);
+    }
+  });
+
+  test.each(["yes", "no peanuts", "what's the ETA?", "make it two"])("%j leaves the preview open", (text) => {
+    const { state } = previewedChat();
+    expect(open(state, text)).toEqual({ ok: true, gate: state, closedPreviewId: null });
+  });
+
+  test("a no without a preview closes nothing", () => {
+    expect(open(EMPTY_GATE, "no")).toEqual({ ok: true, gate: EMPTY_GATE, closedPreviewId: null });
+  });
+
+  test("what is uncertain always stays", () => {
+    const state: GateState = { ...previewedChat().state, uncertain: "order" };
+    expect(open(state, "no")).toMatchObject({ gate: { preview: null, uncertain: "order" } });
+    expect(open(state, "yes", "c1")).toMatchObject({ gate: state });
+  });
+
+  test("a confirmation id must be the open preview, until the moment it expires", () => {
+    const { state } = previewedChat();
+    expect(open(state, "yes", "c1")).toEqual({ ok: true, gate: state, closedPreviewId: null });
+    expect(open(state, "yes", "c1", new Date(EXPIRES_AT))).toEqual({ ok: false });
+    expect(open(state, "yes", "c0")).toEqual({ ok: false });
+    expect(open(state, "yes", "")).toEqual({ ok: false });
+    expect(open(EMPTY_GATE, "yes", "c1")).toEqual({ ok: false });
+    // Also a no to an old bill is refused, so it cannot close the new one unseen.
+    expect(open(state, "no", "c0")).toEqual({ ok: false });
+  });
+});
 
 describe("refusals before a call", () => {
   test.each(["add_to_cart", "preview_order", "place_order", "cancel_order"] as const)(
@@ -415,5 +461,56 @@ describe("isClearYes", () => {
     expect(isClearYes(text)).toBe(false);
     expect(previewedChat().user(text).place()).toBe("USER_YES_REQUIRED");
     expect(highValueAskedChat().user(text).place(ok(), { confirm_high_value: true })).toBe("USER_YES_REQUIRED");
+  });
+});
+
+describe("isClearNo", () => {
+  const no = [
+    ...["no", "nope", "nah", "nahi", "nahin", "NO!", "nooo", "no no", "no thanks", "no, thank you", "no please"],
+    ...["cancel", "cancel it", "cancel the order", "cancel kar do", "please cancel", "stop", "never mind", "forget it"],
+    ...["no, don't place it", "don’t place it", "dont place the order", "do not place it", "don't order it", "please don't"],
+    ...["no, don't", "don't do it", "I don't want it", "no sorry", "don't confirm"],
+    ...["mat karo", "rehne do", "nahi chahiye", "nahi bhai", "ji nahi", "nahi, rehne do", "order mat karo", "jaane do yaar"],
+    ...["ok cancel", "okay, no", "theek hai, rehne do"],
+    ...["no 👎", "no 👎🏽", "no 🙏", "cancel :)", "nahi 😊"],
+  ];
+
+  const notNo = [
+    ...["", "   ", "please", "ok", "yes", "👎", "🙏", "the order", "sorry"],
+    // About something else
+    ...["no peanuts", "no onion please", "nothing spicy", "cancel my last order", "not that one", "nahi wala"],
+    // With a change, or a yes
+    ...["no, make it two", "no problem, yes", "no problem", "no, order it", "no yes", "yes no", "no, go ahead", "haan nahi"],
+    // Not now, not sure, a question
+    ...["don't place it yet", "not yet", "not sure", "wait", "no?", "nahi？", "why not", "cancel?", "no 🤔", "no 2"],
+    // The opposite
+    ...["don't cancel", "don't cancel it", "no, don't cancel", "do not cancel", "cancel mat karo", "cancel nahi karna"],
+    ...["don't stop", "kar do na", "ok na"],
+    // Joined to something else
+    ...["nobody", "none", "no/yes", "no👎naan", "cancellation", "know"],
+  ];
+
+  test.each(no)("no: %j", (text) => {
+    expect(isClearNo(text)).toBe(true);
+    expect(isClearYes(text)).toBe(false);
+  });
+
+  test.each(notNo)("not a clear no: %j", (text) => {
+    expect(isClearNo(text)).toBe(false);
+  });
+
+  // Every message of up to three pieces, from all the kinds of words that the two checks know.
+  test("no message is both a clear yes and a clear no", () => {
+    const yes = ["yes", "ok", "sure", "place it", "do it", "order it", "ha", "kar do", "theek hai", "kardo"];
+    const filler = ["please", "it", "the", "order", "thanks", "👍", "👎", "i"];
+    const pieces = [...no, ...yes, ...filler];
+    for (const a of pieces) {
+      for (const b of pieces) {
+        for (const c of ["", ...yes, ...filler, "no", "cancel", "mat karo", "don't"]) {
+          const text = `${a} ${b} ${c}`;
+          if (isClearNo(text) && isClearYes(text)) throw new Error(`Both: ${text}`);
+        }
+      }
+    }
   });
 });

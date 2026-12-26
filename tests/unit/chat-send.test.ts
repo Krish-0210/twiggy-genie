@@ -50,6 +50,13 @@ describe("a stream that ends properly", () => {
     );
   });
 
+  it("sends the id of the bill only when the message has one", async () => {
+    const { deps } = setup(stream(toSse([done()])));
+    await sendMessage({ messageId: "m2", text: "yes", confirmationId: "cnf_1" }, deps);
+    const body = JSON.parse(String(deps.fetch.mock.calls[0][1]?.body));
+    expect(body).toEqual({ message_id: "m2", message: "yes", confirmation_id: "cnf_1" });
+  });
+
   it("does not mind a connection that breaks after done", async () => {
     const { deps } = setup(stream(toSse([text("hi"), done()]), true));
     expect(await sendMessage(message, deps)).toEqual({ kind: "done" });
@@ -153,13 +160,16 @@ describe("an unclear end", () => {
     expect(deps.fetch).toHaveBeenCalledOnce();
   });
 
-  it("keeps the same id when the user presses Send again", async () => {
+  it("keeps the same id and the same bill when the user presses Send again", async () => {
     const { deps } = setup(() => Promise.reject(new TypeError("Failed to fetch")));
     deps.load.mockResolvedValue(notReceived);
-    await sendMessage(message, deps);
-    await sendMessage(message, deps);
-    const ids = deps.fetch.mock.calls.map(([, options]) => JSON.parse(String(options?.body)).message_id);
-    expect(ids).toEqual(["m1", "m1"]);
+    const confirm = { ...message, confirmationId: "cnf_1" };
+    const first = await sendMessage(confirm, deps);
+    expect(first.kind).toBe("not_received");
+    await sendMessage(confirm, deps);
+    const [once, again] = deps.fetch.mock.calls.map(([, options]) => JSON.parse(String(options?.body)));
+    expect(once).toMatchObject({ message_id: "m1", confirmation_id: "cnf_1" });
+    expect(again).toEqual(once);
   });
 });
 
@@ -179,6 +189,16 @@ describe("a refusal", () => {
     expect(deps.onChatBusy).toHaveBeenCalledOnce();
     expect(deps.onConnectionLost).not.toHaveBeenCalled();
     expect(deps.fetch).toHaveBeenCalledOnce();
+  });
+
+  it("CONFIRMATION_NOT_OPEN loads the chat once, and never sends again by itself", async () => {
+    const { deps } = setup(refusal(409, "CONFIRMATION_NOT_OPEN"));
+    deps.load.mockResolvedValue(notReceived);
+    const result = await sendMessage({ ...message, confirmationId: "cnf_1" }, deps);
+    expect(result).toMatchObject({ kind: "old_bill", error: { code: "CONFIRMATION_NOT_OPEN" }, conversation: notReceived });
+    expect(deps.load).toHaveBeenCalledOnce();
+    expect(deps.fetch).toHaveBeenCalledOnce();
+    expect(deps.onConnectionLost).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -234,6 +254,8 @@ describe("newMessage", () => {
   it("has its own id each time, and trimmed text like the server saves it", () => {
     const [first, second] = [newMessage(" yes\n"), newMessage("yes")];
     expect(first.text).toBe("yes");
+    expect(first.confirmationId).toBeUndefined();
+    expect(newMessage("yes", "cnf_1")).toMatchObject({ text: "yes", confirmationId: "cnf_1" });
     expect(first.messageId).toMatch(/^[0-9a-f-]{36}$/);
     expect(first.messageId).not.toBe(second.messageId);
   });

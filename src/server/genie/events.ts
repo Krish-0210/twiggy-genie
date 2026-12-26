@@ -28,6 +28,8 @@ export type FoundDish = Pick<DishOutput, "name" | "price" | "veg_type" | "spice_
 
 export type GenieEvent =
   | { type: "turn_started"; turn: number; message_id: string }
+  // The user's message was a clear no, so this preview can no longer be confirmed.
+  | { type: "preview_closed"; confirmation_id: string }
   | { type: "text_delta"; text: string }
   | ({ type: "tool_started" } & ToolStep)
   // code is null on success

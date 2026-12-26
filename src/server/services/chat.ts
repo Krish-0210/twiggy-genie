@@ -8,7 +8,7 @@ import { getDb, type DbTransaction } from "@/server/db";
 import { chatConversations, chatTurns } from "@/server/db/schema";
 import type { ConversationStore, TurnRef } from "@/server/genie/conversation";
 import { genieError } from "@/server/genie/errors";
-import { clearChat, EMPTY_GATE, endTurn } from "@/server/genie/gate";
+import { clearChat, EMPTY_GATE, endTurn, openTurn } from "@/server/genie/gate";
 import { CHAT_LOCK_MS, HISTORY_MAX_TURNS, LOAD_MAX_TURNS } from "@/server/genie/limits";
 
 type Conversation = typeof chatConversations.$inferSelect;
@@ -18,7 +18,7 @@ export function createChatStore(now: () => Date = () => new Date()): Conversatio
     busyUntil !== null && now().getTime() < busyUntil.getTime();
 
   return {
-    async beginTurn({ userId, messageId, userText }) {
+    async beginTurn({ userId, messageId, userText, confirmationId }) {
       return getDb().transaction(async (tx) => {
         // 1. Lock the conversation row, so two messages at the same moment go one after the other.
         //    The first message creates the row. If two first messages race, one insert wins, the
@@ -45,9 +45,16 @@ export function createChatStore(now: () => Date = () => new Date()): Conversatio
           .set({ status: "failed", finishedAt: startedAt })
           .where(and(eq(chatTurns.userId, userId), eq(chatTurns.status, "running")))
           .returning({ id: chatTurns.id });
-        const gate = leftovers.length > 0 ? endTurn(conversation.gate, false) : conversation.gate;
+        const gateBefore = leftovers.length > 0 ? endTurn(conversation.gate, false) : conversation.gate;
 
-        // 5. The turns the model may see again. Read newest first, returned oldest first.
+        // 5. A yes to a bill that is not the open one is refused, and a clear no closes the open
+        //    one. The row is locked, so no other message can change the preview in between.
+        //    Throwing also undoes step 4.
+        const opening = openTurn(gateBefore, { userText, confirmationId, now: startedAt });
+        if (!opening.ok) throw genieError("CONFIRMATION_NOT_OPEN");
+        const { gate, closedPreviewId } = opening;
+
+        // 6. The turns the model may see again. Read newest first, returned oldest first.
         const history = await tx
           .select({ userText: chatTurns.userText, modelMessages: chatTurns.modelMessages })
           .from(chatTurns)
@@ -55,7 +62,7 @@ export function createChatStore(now: () => Date = () => new Date()): Conversatio
           .orderBy(desc(chatTurns.turn))
           .limit(HISTORY_MAX_TURNS);
 
-        // 6. Start the turn and take the lock.
+        // 7. Start the turn, save the gate and take the lock.
         const turn = conversation.turn + 1;
         await tx
           .insert(chatTurns)
@@ -64,7 +71,7 @@ export function createChatStore(now: () => Date = () => new Date()): Conversatio
           .update(chatConversations)
           .set({ turn, gate, busyUntil: new Date(startedAt.getTime() + CHAT_LOCK_MS), updatedAt: startedAt })
           .where(eq(chatConversations.userId, userId));
-        return { turn, gate, history: history.reverse() };
+        return { turn, gate, history: history.reverse(), closedPreviewId };
       });
     },
 

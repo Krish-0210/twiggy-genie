@@ -13,7 +13,8 @@ export type TurnCardsProps = {
   card: ConfirmationCard; // the one card of the whole chat. It belongs to the turn card.messageId
   busy: boolean; // nothing can be sent now: every button is disabled
   now: Date; // moves once a second while the card can be answered
-  onSend: (text: string) => void; // sends a normal message of the user
+  // Sends a normal message of the user. confirmationId: the bill it says yes to.
+  onSend: (text: string, confirmationId?: string) => void;
 };
 
 export function TurnCards({ turn, card, busy, now, onSend }: TurnCardsProps) {
@@ -43,7 +44,7 @@ function Confirmation({ card, busy, now, onSend }: ConfirmationProps) {
   const answer = {
     msLeft: millisLeft(card, now),
     disabled: !canAnswer(card, busy),
-    onConfirm: () => onSend(YES_MESSAGE),
+    onConfirm: () => onSend(YES_MESSAGE, card.preview.confirmation_id),
     onCancel: () => onSend(CANCEL_MESSAGE),
   };
   return (

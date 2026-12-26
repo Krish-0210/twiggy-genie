@@ -47,6 +47,27 @@ describe("postgres: messages at the same moment", () => {
   });
 });
 
+describe("postgres: a no and a Confirm at the same moment", () => {
+  it("only one of them runs, and a refused Confirm never leaves a turn (5 times)", async () => {
+    for (let i = 0; i < 5; i++) {
+      const userId = await newUserId();
+      const { turn } = await store.beginTurn({ userId, messageId: randomUUID(), userText: "order dal" });
+      await store.finishTurn({ userId, turn }, finished({ gate: gateWithPreview("c1", turn) }));
+
+      const [no, yes] = await Promise.allSettled([
+        store.beginTurn({ userId, messageId: randomUUID(), userText: "no" }),
+        store.beginTurn({ userId, messageId: randomUUID(), userText: "yes", confirmationId: "c1" }),
+      ]);
+      expect([no.status, yes.status].sort()).toEqual(["fulfilled", "rejected"]);
+      expect((await store.load(userId)).turns).toHaveLength(2);
+
+      // The row itself, not only what beginTurn returned.
+      const [row] = await getDb().select().from(chatConversations).where(eq(chatConversations.userId, userId));
+      expect(row.gate.preview?.id ?? null).toBe(no.status === "fulfilled" ? null : "c1");
+    }
+  });
+});
+
 describe("postgres: saving", () => {
   it("saves a turn whose text has the character U+0000, which Postgres refuses", async () => {
     const userId = await newUserId();
