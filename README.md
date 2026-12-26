@@ -733,7 +733,7 @@ Speech recognition, from [MDN's compatibility data](https://developer.mozilla.or
 
 ### Results with real Gemini in Hinglish
 
-`npm run genie:hinglish` runs six short conversations with real Gemini, each with a new test user. It checks tool results and data, not the words of the replies; a person reads those for the language. It never sends more than 40 requests in one run (`-- --only 4,5 --max-requests 10` runs a part). The runs below were on 27 December 2026 with `gemini-3.5-flash-lite` and no fallback: 38 requests in four runs, and the transcripts were read by hand.
+`npm run genie:hinglish` runs six short conversations with real Gemini, each with a new test user. It checks tool results and data, not the words of the replies; a person reads those for the language. It never sends more than 40 requests in one run (`-- --only 4,5 --max-requests 10` runs a part). The runs below were on 27 December 2026 with `gemini-3.5-flash-lite` and no fallback: 40 requests in five runs. The orchestrating AI session read the transcripts.
 
 | Conversation | First run, old prompt | After the fix |
 |---|---|---|
@@ -744,13 +744,13 @@ Speech recognition, from [MDN's compatibility data](https://developer.mozilla.or
 | 5. A Hinglish no, then a yes | failed: only the cart was shown | passed: no order; the later "haan" only opened a new bill |
 | 6. A peanut dish is refused | passed | passed |
 
-The first run used 20 requests. It also showed that a Devanagari message was answered in Latin letters. The fix: spicy means spice 3 or more, "bill" means the order preview, and the prompt is told when a message is in Devanagari. After it, conversations 2, 4 and 5 took 11 requests, 6 took 3, and 1 took 4 (one was a 503 and was repeated).
+The first run used 20 requests. It also showed that a Devanagari message was answered in Latin letters. The fix: spicy means spice 3 or more, "bill" means the order preview, and the prompt is told when a message is in Devanagari. After it, conversations 2, 4 and 5 took 11 requests, 6 took 3, and 1 took 4 (one was a 503 and was repeated). "do kar do" was still answered in English, so one more line in the prompt says that it is Hinglish. The last 2 requests ran conversation 2 again: it passed, with a Hinglish answer. The other conversations were not run again with that last line.
 
 What this does not show:
 
 - One pass of each is a check, not a rate.
 - The swap was only run before the fix.
-- "do kar do" did the right thing, but was answered in English both times.
+- "do kar do" was answered in Hinglish once, after two answers in English. Other very short messages may still get an English answer.
 - In conversation 1 Genie put a dish in the cart after a mere search.
 - In the first run of conversation 6, Genie first said that Lemon Rice was not there, and named peanut only after the second message.
 - No run went through the chat screen, and no spoken message was sent to Gemini.
@@ -2300,13 +2300,13 @@ Stage 8 was asked for in one request: repair the strings browser tests in a sepa
 - The orchestrating session did task 85 (the strings tests).
 - Claude Opus for tasks 86 (Hinglish rules, yes and no words), 87 (voice logic), 88a (the chat screen) and 89 (the Hinglish script).
 - Claude Sonnet for tasks 88b (browser tests for voice) and 90 (this documentation).
-- Google Gemini 3.5 Flash-Lite is the model that Genie was tried with, with 38 requests of the 40 allowed and no fallback model. The transcripts were read by hand.
+- Google Gemini 3.5 Flash-Lite is the model that Genie was tried with, with all 40 requests that were allowed and no fallback model. The orchestrating session read the transcripts.
 
 **What the AI did**
 
 - Planned the stage, then wrote the code, tests and documentation.
 - Made the strings browser tests wait until the notes are ready, with a maximum.
-- After the first real run, the orchestrating session changed the prompt: spicy means spice 3 or more, "bill" means the order preview, and the model is told when a message is in Devanagari.
+- After the first real run, the orchestrating session changed the prompt: spicy means spice 3 or more, "bill" means the order preview, the model is told when a message is in Devanagari, and later that "do kar do" is Hinglish.
 - Made these choices without me: a spoken yes always needs Send, also with no bill open; a message with a cancel word is never sent by itself; the pause is 2 seconds; stopping by hand never sends; the speech language starts as English; the speaker is off after every reload; with no Hindi voice, Hindi replies are not read and the bill is asked in English.
 - Tested the voice only with a fake microphone and voice.
 
