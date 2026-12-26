@@ -79,6 +79,7 @@ function VeilOfSteam({ veil, cloth, readAir }: VeilProps) {
     if (!mesh.current) return;
     const { uniforms } = mesh.current.material;
     const air = readAir();
+    mesh.current.visible = air.strength > 0.01; // in the dark of the opening there is none
     uniforms.time.value += Math.min(delta, 0.1) * (0.45 + 0.75 * air.strength);
     uniforms.strength.value = veil.strength * Math.min(1, air.strength * 1.35);
     uniforms.reach.value = lerp(0.3, veil.end, smoothstep(air.strength, 0, 0.7));

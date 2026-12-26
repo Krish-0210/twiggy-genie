@@ -7,10 +7,10 @@ const PHONE = "(max-width: 767px), (pointer: coarse)";
 /** How much is drawn: pixels for each point of the page, and how many veils and spices. */
 export type Level = { pixelRatio: number; quality: Quality; shadowEvery: number };
 
-// From rich to light. More than 1.5 pixels hardly look sharper, but simple graphics chips no longer
-// reach 60 frames. shadowEvery: the shadows are drawn new in every, or only in every third frame.
+// From rich to light. It starts at 1.25 pixels, because at 1.5 the opening has only 50 frames a second on
+// the graphics chip of an ordinary laptop, and it is over before the steps below could help.
+// shadowEvery: the shadows are drawn new in every, or only in every third frame.
 const LEVELS: Level[] = [
-  { pixelRatio: 1.5, quality: "full", shadowEvery: 1 },
   { pixelRatio: 1.25, quality: "full", shadowEvery: 1 },
   { pixelRatio: 1, quality: "full", shadowEvery: 3 },
   { pixelRatio: 1, quality: "light", shadowEvery: 3 },

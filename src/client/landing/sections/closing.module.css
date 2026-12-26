@@ -8,6 +8,13 @@
   overflow: clip; /* the canvas is a little higher than the word */
 }
 
+/* With the stage the sections above are lighter, so the page gets dark softly here. */
+@media (min-height: 540px) {
+  :global(html[data-motion="on"]) .closing {
+    background: linear-gradient(var(--scene-4), var(--background) 9rem);
+  }
+}
+
 .closingText {
   display: grid;
   gap: var(--space-5);

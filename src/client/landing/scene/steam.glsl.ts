@@ -85,6 +85,9 @@ export const STEAM_FRAGMENT = /* glsl */ `
 
   void main() {
     float s = at.x;
+    // Nothing to see here: behind the end of the veil, or up in the header. The clouds move the end by
+    // 0.35 at most.
+    if ((reach - s) / 0.45 < -0.35 || below < 0.0) discard;
 
     // Fine threads in the cloth, pulled long by the movement, and slow clouds. They drift upwards.
     float threads = noise(vec2(at.y * 7.0, s * 5.0 - time * 0.35)) * 0.6 + noise(vec2(at.y * 17.0, s * 8.0 - time * 0.4)) * 0.4;

@@ -51,9 +51,10 @@ const POSES: Record<Layout, Pose[]> = {
 };
 
 // Between two scenes the camera travels on an arc: halfway it is this much nearer, and the pot this much
-// larger and higher. Above the text (narrow) there is no room for a larger one.
+// larger. Beside the text (wide) it also dips, so that the lid stays below the header. Above the text
+// (narrow) there is no room for a larger one, so it goes up a little.
 const HALFWAY = {
-  wide: { nearer: 0.28, larger: 0.16, higher: 0 },
+  wide: { nearer: 0.28, larger: 0.1, higher: -0.085 },
   narrow: { nearer: 0.28, larger: 0, higher: 0.015 },
 };
 // While a section rests, the pot still turns a little with the scroll, so it never looks frozen.
