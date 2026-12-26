@@ -1,6 +1,8 @@
 # Twiggy Genie
 
-Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. Stage 5B gives the landing page an opening, text that moves with the scroll, and the word HUNGRY? as strings that you can strum. It also fixes three things in the chat: a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign. The evals script and deployment come later and are marked "planned" below.
+Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. Stage 5B gives the landing page an opening, text that moves with the scroll, and the word HUNGRY? as strings that you can strum. It also fixes three things in the chat: a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign. Stage 6 prepares the production deployment: two Docker images, Caddy, a deploy script and verified SSL to the database (see [Deployment](#deployment)). The evals script comes later and is marked "planned" below.
+
+**Live address:** https://twiggy-genie-app.duckdns.org. **Not tried yet:** nothing has been deployed there.
 
 For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -109,7 +111,8 @@ Measured on 26 December 2026 with a production build in Chrome, on a laptop with
 | Chat API (`/api/chat`: send, load, clear) | done |
 | Real Gemini run (five conversations) | passed on 25 Dec 2026, see [Results with real Gemini](#results-with-real-gemini) |
 | Evals script | planned |
-| Deployment (EC2, Caddy, RDS) | planned |
+| Deployment (EC2, Caddy, RDS), see [Deployment](#deployment) | prepared and checked on a laptop with Docker; not tried on the live server |
+| Limits on `/mcp` and on eval tokens, security headers, start-up check of the settings | done |
 | Sign up, log in and profile screens | done |
 | Chat screen (`/chat`) with dish cards, cart, bill and second check | done |
 | Orders and live tracking screens | done |
@@ -188,6 +191,9 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 | `POSTGRES_PORT` | `docker-compose.yml` | `5432` | Host port for the Postgres container. |
 | `ORDER_STATUS_SPEEDUP` | app | `1` | Demo speed-up for order tracking. A whole number from 1 to 3600 (default 1). It divides every order stage time, so `60` makes an order with a 40-minute ETA reach DELIVERED in 40 seconds. |
 | `MCP_ALLOWED_ORIGIN_HOSTNAMES` | app (`/mcp`) | `localhost,127.0.0.1,[::1]` | Hostnames a browser `Origin` header may have on `/mcp`: a comma-separated list of bare hostnames (no scheme, port or path; IPv6 in brackets). It is validated whenever the env is read. A request with no `Origin` header always connects. At deployment, add the live domain here (for example `localhost,127.0.0.1,[::1],twiggy.example.com`) and restart; no code change is needed. |
+| `DATABASE_CA_FILE` | app, migrate | not set | A file with the CA certificates of the database. When set, the connection uses SSL and the certificate is checked, and `DATABASE_URL` must have no ssl parameter such as `sslmode`. Leave it out locally. The production images set it to the AWS RDS bundle. |
+| `REQUIRE_PRODUCTION_ENV` | app | not set | `1` makes the app refuse to start without `DATABASE_URL`, `DATABASE_CA_FILE`, `GEMINI_API_KEY` and `MCP_ALLOWED_ORIGIN_HOSTNAMES`. Only the production app image sets it. |
+| `SITE_ADDRESSES` | Caddy (server only) | not set | The address or addresses of the live site, see [Deployment](#deployment). |
 | `NODE_ENV` | app | set by Next.js | In production the auth cookie is also marked `secure`. |
 | `GEMINI_API_KEY` | chat | empty | Your Gemini key. See [Set up your Gemini key](#set-up-your-gemini-key). |
 | `GEMINI_MODEL` | chat | `gemini-3.5-flash-lite` | The model Genie uses. |
@@ -196,12 +202,15 @@ Set in `.env` (copied from `.env.example`). The `.env` file is not committed.
 | `CHAT_MAX_MESSAGES_PER_DAY` | chat | `150` | The same for any 24 hours. |
 | `GENIE_MCP_URL` | chat, Genie scripts | `http://127.0.0.1:3000/mcp` | The `/mcp` address Genie uses. |
 
+A server with a broken setting stops at start-up and prints the names of the variables, never their values. The live server has its own file, `.env.production`, made from [`deploy/.env.production.example`](deploy/.env.production.example).
+
 ## Scripts
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the dev server |
 | `npm run build` | Production build |
+| `npm run build:release` | Bundle the database step of a release (migrations, then seed) into `out/release.cjs`, for the `migrate` image |
 | `npm start` | Run the production build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript check, no output files |
@@ -251,6 +260,20 @@ curl -s http://localhost:3000/api/profile -H "Authorization: Bearer <token>"
 ```
 
 In PowerShell, store it first: `$token = (Invoke-RestMethod -Method Post -Uri ... -ContentType "application/json" -Body '...').token`, then use `curl.exe -s http://localhost:3000/api/profile -H "Authorization: Bearer $token"`.
+
+On the live server the request is the same with the live address. **Not tried on the live server.**
+
+```bash
+curl -s -X POST https://twiggy-genie-app.duckdns.org/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":600}'
+```
+
+```powershell
+Invoke-RestMethod -Method Post -Uri https://twiggy-genie-app.duckdns.org/api/eval/token -ContentType "application/json" -Body '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":600}'
+```
+
+At most 1000 tokens a minute can be asked for from one address (see [Request limits](#request-limits)).
 
 Token lifetime and kinds:
 
@@ -306,6 +329,14 @@ The MCP server lets an assistant use Twiggy for the user of a bearer token. It i
 - **To allow the live domain,** add its bare hostname to that variable, for example `MCP_ALLOWED_ORIGIN_HOSTNAMES=localhost,127.0.0.1,[::1],twiggy.example.com`, and restart. No code change is needed.
 - An entry with a scheme, port or path (for example `https://twiggy.example.com` or `twiggy.example.com:443`) is invalid. Requests then fail with a server error, and the server log names `MCP_ALLOWED_ORIGIN_HOSTNAMES`.
 
+### Rate limit
+
+At most 300 requests a minute for one user, counted over any 60 seconds. All tokens of one user share the limit, and Genie's own calls for that user count too. A refused Origin or token is not counted. Request 301 gets HTTP 429 with a `Retry-After` header (in seconds) and this body:
+
+```json
+{"jsonrpc":"2.0","error":{"code":-32005,"message":"Too many requests: at most 300 a minute per user. Try again in N seconds."}}
+```
+
 ### Tools
 
 Each tool is a thin wrapper over the same services as the REST API, so the rules are the same. Every tool has a typed input schema and a typed output schema. Each success returns `structuredContent` plus a short text version that has every id and amount needed for the next call. Every tool has `openWorldHint: false`, because the tools act only on Twiggy's own data.
@@ -353,7 +384,7 @@ Next step: Call preview_order, show the preview to the user and wait for their c
 
 ### Connect an MCP client
 
-Start the app first (`npm run build`, then `npm start`, or `npm run dev`) and get a token (see [Getting a test token](#getting-a-test-token)). Never commit a token: keep it in a shell variable or in the client's own user-level settings.
+Start the app first (`npm run build`, then `npm start`, or `npm run dev`) and get a token (see [Getting a test token](#getting-a-test-token)). Never commit a token: keep it in a shell variable or in the client's own user-level settings. The client sections below use the local server; for the live one see [The live server](#the-live-server).
 
 #### MCP Inspector
 
@@ -433,7 +464,7 @@ The token lives only in the PowerShell variable and in your own `~/.claude.json`
 
 #### Cursor
 
-Tested: no, not tested until deployment.
+Tested: no.
 
 Put this in `~/.cursor/mcp.json` (user level, so it is not in the repo):
 
@@ -452,9 +483,43 @@ Set `TWIGGY_TOKEN` in your user environment before starting Cursor, for example 
 
 #### Claude Desktop
 
-Tested: no, not tested until deployment.
+Tested: no.
 
-Go to Customize > Connectors (or Settings > Connectors), choose Add custom connector, enter the server URL, and add a request header `Authorization` with the value `Bearer <token>` (the full value, including `Bearer ` and the space). The client connects from the vendor's cloud, so the server must be reachable from the public internet over HTTPS on port 443. `localhost` cannot be used, so this works only after deployment (planned). Its hostname then goes in `MCP_ALLOWED_ORIGIN_HOSTNAMES` only if that client sends an `Origin` header.
+Go to Customize > Connectors (or Settings > Connectors), choose Add custom connector, enter the server URL, and add a request header `Authorization` with the value `Bearer <token>` (the full value, including `Bearer ` and the space). The client connects from the vendor's cloud, so the server must be reachable from the public internet over HTTPS on port 443. `localhost` cannot be used, so this needs the [live server](#the-live-server). The client's hostname goes in `MCP_ALLOWED_ORIGIN_HOSTNAMES` only if that client sends an `Origin` header.
+
+#### The live server
+
+Tested: no, not tried on the live server.
+
+The address is `https://twiggy-genie-app.duckdns.org/mcp`, with the header `Authorization: Bearer <token>`. Get the token from the live server (see [Getting a test token](#getting-a-test-token)); a local token does not work there.
+
+MCP Inspector (Git Bash, with the token in `$TOKEN`):
+
+```bash
+npx -y @modelcontextprotocol/inspector@2.20.0 --cli https://twiggy-genie-app.duckdns.org/mcp --transport http --header "Authorization: Bearer $TOKEN" --method tools/list --strict
+```
+
+Claude Code (from a folder outside the repo, at local scope):
+
+```bash
+claude mcp add --transport http --scope local twiggy-live https://twiggy-genie-app.duckdns.org/mcp --header "Authorization: Bearer <token>"
+claude mcp list
+```
+
+Cursor (`~/.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "twiggy-live": {
+      "url": "https://twiggy-genie-app.duckdns.org/mcp",
+      "headers": { "Authorization": "Bearer ${env:TWIGGY_TOKEN}" }
+    }
+  }
+}
+```
+
+Claude Desktop: add the custom connector as above, with this address.
 
 ## Genie (the chat agent)
 
@@ -944,6 +1009,7 @@ Stage 1 codes:
 | 404 | `NOT_FOUND` | Unknown restaurant id |
 | 409 | `CONFLICT` | Sign up with an email that is already registered |
 | 429 | `TOO_MANY_ATTEMPTS` | Too many failed log ins (has a `Retry-After` header, in seconds) |
+| 429 | `RATE_LIMITED` | Too many eval tokens from one address (has a `Retry-After` header) |
 | 500 | `INTERNAL_ERROR` | Anything unexpected |
 
 Stage 2 codes (18). The `next_step` shown is the default; a refusal may give a more specific one (for example, a dish that now breaks a rule names the dish to remove).
@@ -968,6 +1034,17 @@ Stage 2 codes (18). The `next_step` shown is the default; a refusal may give a m
 | 404 | `ORDER_NOT_FOUND` | Unknown order id, or another user's order | Check the order id in the order history. |
 | 404 | `NO_ORDERS` | Tracking without an order id, for a user with no orders | This user has no orders yet. Search restaurants, add dishes to the cart, preview, then place an order. |
 | 409 | `CANNOT_CANCEL` | The order is PREPARING, OUT_FOR_DELIVERY or DELIVERED | The restaurant has already started this order, so it cannot be cancelled. Track the order instead. |
+
+### Request limits
+
+| What | Limit | Counted for | Answer |
+|---|---|---|---|
+| Failed log ins | 5 in 15 minutes | IP and email | 429 `TOO_MANY_ATTEMPTS` |
+| `POST /api/eval/token` | 1000 a minute | client address | 429 `RATE_LIMITED` |
+| `/mcp` | 300 a minute | user | 429, see [Rate limit](#rate-limit) |
+| Chat messages | 10 a minute, and a shared limit for all users | user, and all users | 429, see [Status codes](#status-codes) |
+
+Every 429 has a `Retry-After` header. All counts are in memory, so a restart starts them again. The limit for eval tokens is generous on purpose: automated graders ask for many tokens from one address.
 
 ### Accepted words
 
@@ -1056,7 +1133,7 @@ See [Getting a test token](#getting-a-test-token). Body:
 | `allergens` | string[] | no | Default `[]` |
 | `budget` | integer | no | Whole rupees, 1 to 100000. Default 500 |
 
-Unknown keys are ignored. Invalid input gives a 400 and creates no user. There is deliberately no rate limit.
+Unknown keys are ignored. Invalid input gives a 400 and creates no user. At most 1000 calls a minute from one address; then 429 `RATE_LIMITED` with a `Retry-After` header, and no user is created.
 
 ### GET /api/restaurants
 
@@ -1412,15 +1489,15 @@ There are no fixed test accounts. Create one on the sign up screen (`/signup`) a
 - Unit tests: `npm test`. They need no database and no Docker.
 - Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
 - MCP tests: `npm run test:mcp`. They need Postgres. The script runs `next build`, then starts `next start` on a free port with `DATABASE_URL` pointing at `twiggy_test`, checks that the server really uses `twiggy_test`, runs the tests in `tests/mcp` with the official MCP client (one client pinned to 2026-07-28 and one that starts with `initialize`), and stops the server at the end.
-- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (18 tests):
+- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (19 tests):
   - order (3): one signs up, orders with the scripted model, confirms and tracks the order; one cancels a bill and checks that a later yes orders nothing; one answers an old bill from a second tab and checks that nothing is ordered.
-  - smoke (1): a protected page asks to log in.
+  - smoke (2): a protected page asks to log in, and the security headers block nothing of the landing and log in pages.
   - opening (9): the opening plays on the first load and after two reloads from further down, can be skipped, has a visible simple version without 3D, and stays away with animations off or a `#` part.
   - strings (5): silence before the first click, one note per line on a fast move, the remembered mute, still lines with animations off, and a finger that strums while the page scrolls.
 - Unit, integration and MCP tests together: `npm run test:all`.
 - No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
-Last full run, 26 December 2026, all passed: 1154 unit, 291 integration, 288 MCP and 18 browser tests, with typecheck, lint and build clean.
+Last full run, 26 December 2026, all passed: 1214 unit, 302 integration, 288 MCP and 19 browser tests, with typecheck, lint and build clean. The first try failed because the laptop's disk was full; after clearing space the same code passed, run in smaller groups.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -1450,6 +1527,146 @@ It is no language model: it looks for words in your message. Some that work:
 | `where is my order`, `cancel my order` | Tracks or cancels |
 | `ok wait` | An unclear reply: the bill stays, nothing is ordered |
 | `answer slowly`, `fail`, `fail rate limit` | A slow reply, a failed reply, a rate limit |
+
+## Deployment
+
+**Not tried on the live server.** Everything here was checked on a laptop with Docker (see [What was checked](#what-was-checked)).
+
+### How it works
+
+- One EC2 server (Ubuntu 24.04, 2 GB) runs two containers: **Caddy** and the **app**. Only Caddy is open to the internet, on ports 80 and 443. It gets the HTTPS certificate by itself and passes requests to the app.
+- The database is a private AWS RDS Postgres 17. The connection uses SSL, and the certificate is checked.
+- A push to `main` makes GitHub Actions run typecheck, lint and unit tests, then build two images and push them to GitHub Container Registry: `twiggy-genie` (the app) and `twiggy-genie-migrate` (database migrations, then the seed). The server never builds; it only pulls.
+- On the server, `deploy/deploy.sh` pulls the images, updates the database, starts the new app, waits until it is healthy, and then makes sure Caddy runs with the current settings.
+
+The design and its trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md#deployment).
+
+### Before the first run
+
+- Push `main` and wait until the **release** workflow is green on GitHub.
+- Make both GHCR packages public (GitHub, Packages, the package, Package settings, Change visibility), because a new package is private. Or keep them private and run `sudo docker login ghcr.io` on the server with a token that may only read packages.
+- DuckDNS: `twiggy-genie-app.duckdns.org` points to the server's public IP address.
+- Security group of the server: ports 80 and 443 open.
+- Security group of RDS: port 5432 allowed from the security group of the EC2 server.
+- The database `twiggy` exists on RDS, and its user may create tables and schemas.
+- The server has Docker with the Compose plugin and can reach the internet (GHCR, Docker Hub, Let's Encrypt, Gemini).
+
+### First setup
+
+In the Session Manager shell (bash). You start as `ssm-user`, so the commands use `sudo`.
+
+```bash
+sudo git clone https://github.com/Krish-0210/twiggy-genie.git /opt/twiggy
+cd /opt/twiggy
+sudo cp deploy/.env.production.example .env.production
+sudo nano .env.production          # replace every CHANGE_ME
+sudo chmod 600 .env.production
+sudo ./deploy/deploy.sh
+```
+
+In `.env.production` you fill in `DATABASE_URL` and `GEMINI_API_KEY`; the live address is already set. Use the RDS endpoint name as the database host, not an IP address, and add no `sslmode`. Special characters in the database password must be percent-encoded (`@` is `%40`, `#` is `%23`, `$` is `%24`; the file lists more). This command asks for the password without showing it and prints the encoded form:
+
+```bash
+python3 -c 'import getpass,urllib.parse; print(urllib.parse.quote(getpass.getpass(), safe=""))'
+```
+
+Without git, the server needs only three files of the repository (`docker-compose.prod.yml`, `deploy/caddy/Caddyfile`, `deploy/deploy.sh`) and the env example to start from:
+
+```bash
+sudo mkdir -p /opt/twiggy/deploy/caddy
+cd /opt/twiggy
+RAW=https://raw.githubusercontent.com/Krish-0210/twiggy-genie/main
+sudo curl -fsSLo docker-compose.prod.yml $RAW/docker-compose.prod.yml
+sudo curl -fsSLo deploy/caddy/Caddyfile $RAW/deploy/caddy/Caddyfile
+sudo curl -fsSLo deploy/deploy.sh $RAW/deploy/deploy.sh
+sudo curl -fsSLo .env.production $RAW/deploy/.env.production.example
+sudo chmod +x deploy/deploy.sh
+sudo nano .env.production          # replace every CHANGE_ME
+sudo chmod 600 .env.production
+sudo ./deploy/deploy.sh
+```
+
+Then check `https://twiggy-genie-app.duckdns.org/api/health`. It should answer `{"status":"ok","db":"ok"}`.
+
+### New release
+
+Push to `main`, wait until GitHub Actions is green, then on the server:
+
+```bash
+cd /opt/twiggy && sudo git pull && sudo ./deploy/deploy.sh
+```
+
+`git pull` brings changes of the deploy files; the app itself comes in the image. Without git, download the changed files again with the `curl` lines above (never the env example over your `.env.production`), then run `sudo ./deploy/deploy.sh`.
+
+After a change in `.env.production`, run `deploy.sh` again. With no argument it also moves to the newest version; to keep the running one, give its commit from `.deploy-history`.
+
+### Go back to an earlier version
+
+```bash
+cd /opt/twiggy
+cat .deploy-history                # one line for each successful release: date and commit
+sudo ./deploy/deploy.sh <commit>
+```
+
+`<commit>` is the full 40-character hash, or the first 7 or more characters of one in `.deploy-history`. Only a commit that GitHub Actions built has images (the last commit of a push). The server keeps the images of the last 3 releases. A rollback also runs that version's migrations and seed: the database is not migrated back, and the restaurants and dishes return to that version's data.
+
+### Logs and status
+
+```bash
+sudo docker ps
+sudo docker logs -f twiggy-app-1
+sudo docker logs --tail 50 twiggy-caddy-1
+```
+
+Caddy writes no access log, so no token ends up in a log.
+
+### When the deploy script stops
+
+The script ends with `Deployment stopped at: <step>` and a message above it. It never prints the value of a variable.
+
+| Message | What to do |
+|---|---|
+| `.env.production is missing`, `<NAME> is missing`, `still has a CHANGE_ME`, `has a $` | Fix the file. |
+| `Docker Compose cannot read ...` | Look for a line without `NAME=`, or a quote that is not closed. |
+| `Another deployment is running` | Wait until it ends. |
+| `... is not a commit`, `No release in .deploy-history starts with ...` | Use the full commit hash. |
+| `Could not pull ...` | GitHub Actions is not finished or failed, or the package is private. |
+| `The Caddyfile or SITE_ADDRESSES has a mistake` | Nothing was changed. Fix it and run again. |
+| `The database update failed` | The app was not switched; an old version, if any, still runs. Read the lines above: password, host name, security group, database. |
+| `The new version does not work` | The last log lines of the app are shown. There is **no automatic rollback**: run the command the message gives. The site is down until then. |
+| `Caddy did not start` or `did not accept the Caddyfile` | Read the lines above. Is another program using port 80 or 443? |
+
+When the app itself refuses to start, its log says `Twiggy cannot start. Fix these variables:` and names them.
+
+### A second address
+
+1. Point the new name to the server.
+2. In `.env.production`, add it to `SITE_ADDRESSES` with a comma **and a space** (`twiggy-genie-app.duckdns.org, twiggy.example.com`), and add its host name to `MCP_ALLOWED_ORIGIN_HOSTNAMES`.
+3. Run `sudo ./deploy/deploy.sh` again.
+
+No code change and no new image is needed. The certificates are kept in the Docker volume `twiggy_caddy-data`; do not delete it, because Let's Encrypt limits how many we may ask for.
+
+### Security headers
+
+The app sends `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` (location only for our own pages) and, in a production build, a `Content-Security-Policy`. Caddy adds `Strict-Transport-Security`, removes the `Server` header and refuses request bodies over 1 MB with 413.
+
+### What was checked
+
+On a laptop, on 26 December 2026. A throwaway Docker-in-Docker container played the server, with a local registry, a throwaway Postgres 17 that accepted only SSL (with a test CA), Caddy's own local certificate and other ports. The real `deploy.sh`, compose file, Caddyfile and images ran unchanged; one extra compose file swapped the CA file.
+
+- Both images built (app 391 MB, migrate 333 MB on disk). The first deploy took 12 s. The first migrate run applied 3 migrations, later runs 0, and an order made in between stayed.
+- A release with a request every 200 ms: 75 of 75 answered with 200, the slowest in 1.1 s. No chat reply was running.
+- Rollback, and the stop messages for an unknown commit, a missing image, two runs at once, a missing `.env.production`, a wrong database password, a broken Caddyfile and an app that crashes at start.
+- SSL with TLS 1.3; a wrong CA, a wrong host name and a server without SSL were refused.
+- Through Caddy: redirect to https, landing page in Chrome with no CSP message, sign up, log in, the secure cookie, headers, chat events one by one, a silent stream of 70 s not cut, `/api/eval/token`, all 8 tools, the 429 of `/mcp`, faked `X-Forwarded-For` ignored, and no published app port.
+- Real Gemini (`gemini-3.5-flash-lite`, 6 messages). A bill, then "no" closed it; after "yes" the model made a new preview and tried `place_order` at once, the code refused it (`CONFIRM_IN_LATER_TURN`), and no order was made. A second user ordered a masala dosa and confirmed; one order was placed.
+- No real key in the images or the git history.
+
+**Not tried:**
+
+- Anything on the live server: EC2, RDS and its real certificate, Let's Encrypt with DuckDNS, the GHCR push and pull, the GitHub Actions workflow itself, Session Manager, real MCP clients on the live address, and the real client IP from the internet.
+- A release while a chat reply is running. That reply can fail.
+- A machine with only 2 GB of memory. Phones, Safari, Firefox.
 
 ## AI usage log
 
@@ -1699,3 +1916,31 @@ Stage 5C was a small change to the landing page, asked for in one brief: the ope
 - Wrote the brief.
 - Reported that the opening did not play after a refresh.
 - Decided how the strings, the sound and the glow should be.
+
+### Stage 6
+
+Stage 6 was asked for in one request: prepare the production deployment on one EC2 server with a private RDS database and the address twiggy-genie-app.duckdns.org, with ten points to build and a list of checks. It was built with the same tools. Nothing was pushed or deployed, and I have not yet reviewed it.
+
+**Tools used**
+
+- **Claude Code**, with a **planner** agent that wrote the task-by-task plan (tasks 72 to 78), **builder** agents that each did one task, checked it and wrote a short report, and an orchestrating session that ran them, checked the result and committed it.
+
+**Models**
+
+- Claude Opus for tasks 72 (start-up check, database SSL, release step) and 75 (images, compose, Caddy, deploy script), and for task 77 (the check on the laptop, done by the orchestrating session).
+- Claude Sonnet for tasks 73 (limits), 74 (security headers) and 78 (this documentation).
+- Claude Haiku for task 76 (GitHub Actions).
+- Google Gemini is the model that Genie itself uses. The automated tests use a scripted model; the deployment check sent 6 messages to real Gemini.
+
+**What the AI did**
+
+- Planned the stage, then wrote the code, tests and documentation: the start-up check, verified database SSL and the release step (task 72), the limits (73), the security headers (74), the images, compose file, Caddyfile and deploy script (75), GitHub Actions (76) and this documentation (78).
+- Ran the deployment on the laptop in a throwaway setup and ran the full tests (task 77, see [What was checked](#what-was-checked)).
+- Raised the eval token limit from 300 to 1000 a minute, because the project's own MCP tests can need nearly 300 in a minute.
+- Raised Caddy's wait for the app from 30 to 90 seconds, because a last chat reply may hold the old container for 70 seconds.
+- The first full test run failed: the laptop's disk was full and Node ran out of memory. After clearing its own files, the same code passed in smaller groups.
+- Nothing was tried on the live server.
+
+**What I did**
+
+- Wrote the request: the target, the ten build points and the checks.

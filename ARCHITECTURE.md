@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what is built in stages 1 to 5C and, where marked "planned", what is intended next.
+This describes what is built in stages 1 to 6 and, where marked "planned", what is intended next. The [deployment](#deployment) is prepared and was checked on a laptop, but it was **not tried on the live server**.
 
 ## Overview
 
@@ -433,7 +433,7 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 - **Hashed tokens.** Only a SHA-256 hash is stored, so a leaked database cannot be used to log in. Tokens are random and long, so a fast hash is enough (unlike passwords).
 - **Cookie and bearer.** The browser uses the cookie; the MCP client and tests use the same token as a bearer token. One token system serves both. `/mcp` accepts only the bearer header, never the cookie.
 - **In-memory log in limiter.** Failed log ins are counted in the process's memory per IP and email (5 failures in 15 minutes). It resets on restart and is per process. That is fine for one EC2 instance. Move it to Postgres or Redis when scaling out.
-- **No rate limit on `/api/eval/token`.** Automated tests call it many times, so a limit would break them. It only creates throwaway users that cannot log in.
+- **A generous limit on `/api/eval/token`.** 1000 tokens a minute per client address. Automated graders and our own tests make many calls, so a tight limit would break them. It still stops an endless loop from filling the database. The users it makes cannot log in.
 - **Dummy scrypt on log in.** When the email is unknown (or belongs to an eval user with no password), log in verifies against a dummy hash, so unknown emails take the same time as wrong passwords and cannot be discovered by timing.
 - **Search filters in TypeScript.** Search loads the restaurants and dishes and filters them in memory. This is simple, easy to test, and fine for 3,000 dishes. Move the filters into SQL if the catalogue grows.
 - **Funnel-based `empty_reason`.** It names the first filter that emptied the results. It is honest and never relaxes a rule, but it does not say which other filters would also have emptied them.
@@ -446,7 +446,7 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 - **SDK input-validation text via an experimental hook.** The SDK refuses arguments that do not match a tool's input schema with its own one-line text. To give assistants the same three lines (code, message, next step) as every other refusal, we use the SDK's public `Protocol.use` middleware (`server.server.use("tools/call", ...)`). The SDK marks it experimental, so it may change in a minor release. `@modelcontextprotocol/server` is pinned exactly to 2.6.0. A unit test pins the SDK's literal 2.6.0 text, and the real-server tests pin the formatted text in both kinds of client, so an SDK change fails the tests instead of silently changing what assistants see. If the hook fails at runtime, the client gets the SDK's own refusal and the call does not crash. The fallback is removing one line in `src/server/mcp/server.ts`: calls are then still refused, with the SDK's one-line text instead of the three lines.
 - **Origin matching by hostname only.** The SDK's Origin check compares hostnames and ignores the scheme and port, so `http://localhost:1234` passes when `localhost` is listed. Entries are bare hostnames for the same reason.
 - **No CORS on `/mcp`.** There are no CORS headers, so a web page cannot call `/mcp` directly from a browser. MCP clients are not browsers, and the MCP Inspector web UI connects through its own local backend.
-- **No rate limit on tool calls in this stage.** The spec asks servers to rate limit tool invocations, but the hidden tests and evals make many fast calls with fresh eval users, and a limit would break them. A generous per-user limit is added at deployment.
+- **A limit per user on `/mcp`.** 300 requests in any 60 seconds, as the spec asks servers to limit tool calls. It is high enough for evals, and Genie's own calls count too. All tokens of one user share it. It does not stop someone who makes many eval users.
 - **The menu of a restaurant in another city is shown.** `get_menu` shows it, filtered by the user's diet and allergens, with `ordering.can_order: false` and `RESTAURANT_IN_OTHER_CITY`. `add_to_cart` still refuses its dishes, so browsing is allowed but ordering is not.
 - **The budget never blocks an order.** It is a warning in the cart and preview only, so a user can knowingly go over their default budget. Only an order above Rs 2,000 needs a second confirmation.
 - **No OAuth on `/mcp`.** Clients cannot discover how to log in by themselves; each is configured with the bearer header by hand. OAuth can be added later without changing the tools.
@@ -476,18 +476,53 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 - On a simple graphics chip the opening reaches 60 frames a second on average, not steadily (see the [README](README.md#the-screens)). Real phones were not tried.
 - Nobody has listened to the sound of the strings; its level was checked in numbers. Real phones, Safari and Firefox were not tried, and a tab in the background was only simulated in the tests.
 
-## Deployment (planned)
+## Deployment
 
-- One EC2 server, with **no load balancer**.
-- Caddy terminates TLS and is the only public entry point.
-- Caddy must **overwrite** (not append to) `X-Forwarded-For` with the real client IP.
-- The app port is not publicly reachable: it is bound to localhost and/or closed in the security group.
-- This is why the log in limiter can trust the first `X-Forwarded-For` value. Without that setup a client could send its own header and get a fresh limit each time.
-- Postgres moves to RDS.
+Prepared in stage 6 and checked on a laptop with Docker. **Not tried on the live server.** The commands are in the [README](README.md#deployment).
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS 443| C
+  M[MCP client] -->|HTTPS 443| C
+  subgraph EC2["EC2 server (2 GB)"]
+    C[Caddy] -->|HTTP 3000| A[App container]
+    A -->|Genie calls /mcp| A
+    X[migrate container, once per release]
+  end
+  A -->|SSL, verified| R[(RDS Postgres 17)]
+  X -->|SSL, verified| R
+  A -->|HTTPS| G[Google Gemini]
+  P[Push to main] --> H[GitHub Actions: checks, build]
+  H -->|push images| I[GitHub Container Registry]
+  I -->|deploy.sh pulls| EC2
+```
+
+### Parts
+
+- **Two images from one `Dockerfile`.** `app` holds Next's standalone server and static files. `migrate` holds one bundled file (`release.cjs`), the SQL migrations and the data, without `node_modules`. Both run as the user `node`. `.dockerignore` is an allow list, so a new secret file cannot get into an image by accident.
+- **The server never builds.** It has 2 GB of memory, and a Next build can use more than is free. GitHub Actions builds for linux/amd64 and pushes to GHCR with the built-in `GITHUB_TOKEN`, tagged with the commit and `latest`.
+- **Caddy is the only public entry.** It gets certificates by itself for every name in `SITE_ADDRESSES`. The app publishes no port. Streams (`/api/chat`, `/mcp`) are passed on at once (`flush_interval -1`).
+- **Why the client address can be trusted.** Caddy **overwrites** `X-Forwarded-For` with the address of the connection, and the app can only be reached through Caddy. So a header sent by a client never reaches the log in limiter or the eval token limiter. Without Caddy, Next fills the header from the connection, but only when a client sent none.
+- **Database SSL.** The images hold AWS's RDS CA bundle and set `DATABASE_CA_FILE`. The app and `migrate` then require SSL, check the certificate chain and compare the host name, so the URL must use the RDS endpoint name. `sslmode` and other ssl parameters in the URL are refused, because they could switch the check off. Local development sets no CA file and uses no SSL.
+- **Start-up check.** `src/server/startup.ts`, called from `instrumentation.ts`, names every missing or broken setting and exits. Only names are printed.
+- **Release order.** `deploy.sh`: check the server and the env file, choose the commit, pull the images, check the Caddyfile, run `migrate`, start a new app container, wait until it is healthy, then start and reload Caddy. A failure before the switch leaves the old version running. While the container is replaced, Caddy holds new requests for up to 90 seconds.
+- **Safe to repeat.** Drizzle runs only migrations that are newer than the last one in the database, and the seed never deletes users, carts or orders (a test proves it).
+- **Rollback.** `deploy.sh <commit>` releases the images of an earlier commit. The database is not migrated back, so **every migration must also work with the version before it** (add things; do not rename or remove them in the same release).
+
+### Deployment trade-offs
+
+- **One server, one app container, no load balancer.** Cheap and simple. A release makes requests wait for a moment, and a broken server means the site is down.
+- **A chat reply can fail during a release.** The stopping app takes no new connections, also not Genie's own calls to `/mcp`. The old container gets 70 seconds to finish. By design no order is lost or placed twice, because orders are single database transactions. This case was not tested.
+- **No automatic rollback.** A version that does not start leaves the site down until the printed command is run. It is one command, and nothing changes without a person seeing it.
+- **Limits in memory.** A restart or a release starts all counts again. With more than one server they must move to Postgres or Redis.
+- **`'unsafe-inline'` in the Content-Security-Policy.** The pages are prerendered, so their inline scripts cannot get a nonce.
+- **No HTTP/3.** It needs UDP port 443, which is closed.
+- **Public images.** The server needs no registry password. The repository is public and the images hold no secret. Private packages with `docker login` also work.
+- **The CA bundle is in the image.** When AWS changes its certificate authorities, the file `deploy/certs/rds-global-bundle.pem` must be replaced and a new version released.
+- **The deploy files do not roll back with the images.** `deploy.sh`, the compose file and the Caddyfile are whatever is in `/opt/twiggy`.
 
 ## Later stages
 
 Planned, not built yet:
 
 - Evals script
-- Deployment
