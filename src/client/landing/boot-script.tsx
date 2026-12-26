@@ -1,25 +1,30 @@
 "use client";
 import { useLayoutEffect } from "react";
 import { MOTION_KEY, readMotion, STAGE_MEDIA, STILL_MEDIA, useMotion } from "./motion";
-import { OPENING_KEY, OPENING_MARK } from "./opening/phases";
+import { OPENING_MARK } from "./opening/phases";
 
 // readMotion() once more as text, because it has to run before the first paint and before React.
-// Then the opening: only the first load of a session can play it, at the top of the stage. When the
-// browser refuses to remember it, it does not play.
+// Then the opening. It plays on every load from the server, at the top of the stage. An address with a #
+// part goes to its section instead, without an opening.
+// "manual": the browser does not go back to the old place after a reload, so the page starts at the top.
+// opening/page-top.ts gives this back after the load.
+// The mark says since when somebody sees the page: a tab can be opened in the background.
 export const BOOT_SCRIPT = `(function () {
   var saved = null;
   try { saved = localStorage.getItem("${MOTION_KEY}"); } catch (blocked) {}
   var chosen = saved === "on" || saved === "off";
   var page = document.documentElement.dataset;
   page.motion = chosen ? saved : matchMedia("${STILL_MEDIA}").matches ? "off" : "on";
-  try {
-    var first = !sessionStorage.getItem("${OPENING_KEY}");
-    sessionStorage.setItem("${OPENING_KEY}", "seen");
-    if (first && page.motion === "on" && matchMedia("${STAGE_MEDIA}").matches && !location.hash) {
-      page.opening = "waiting";
-      performance.mark("${OPENING_MARK}");
-    }
-  } catch (blocked) {}
+  if (location.hash) return;
+  history.scrollRestoration = "manual";
+  if (page.motion !== "on" || !matchMedia("${STAGE_MEDIA}").matches) return;
+  page.opening = "waiting";
+  function seen() {
+    performance.mark("${OPENING_MARK}");
+    page.openingSafety = page.openingSafety || "on";
+  }
+  if (document.hidden) document.addEventListener("visibilitychange", seen, { once: true });
+  else seen();
 })();`;
 
 // Must be the first element of the page: what stands below it is painted with the right motion.

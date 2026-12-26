@@ -7,17 +7,22 @@
 //   done     the resting hero. Nothing of the opening is left
 export type Phase = "waiting" | "full" | "simple" | "leaving" | "done";
 
+// waited: in ms, since the visitor sees the page. That is the first paint, or later for a tab that was
+// opened in the background.
 export type OpeningEvent =
-  | { type: "frame"; waited: number; potIsLive: boolean } // waited: since the first paint, in ms
+  | { type: "start"; waited: number; hidden: boolean } // once, when the scripts are there
+  | { type: "frame"; waited: number; hidden: boolean; potIsLive: boolean }
   | { type: "skip" }
   | { type: "end" }; // the timeline of this phase is over
 
-export const OPENING_KEY = "twiggy-opening"; // in sessionStorage: the opening plays once per session
-export const OPENING_MARK = "opening"; // the performance mark that boot-script.tsx sets just before the first paint
+export const OPENING_MARK = "opening"; // the performance mark that boot-script.tsx sets when the page is first seen
 
-/** In ms. The pot may take this long after the first paint. */
+/** In ms. The pot may take this long. Then the simple opening plays. */
 export const PATIENCE = 1500;
-/** In ms. Then the CSS shows the page by itself (--opening-safety), so it is too late to begin. */
+/**
+ * In ms. When the scripts are not there by then, the CSS shows the page by itself (--opening-safety).
+ * Then it is too late to begin: the page would go dark again.
+ */
 export const SAFETY = 4000;
 
 export function nextPhase(phase: Phase, event: OpeningEvent): Phase {
@@ -27,9 +32,11 @@ export function nextPhase(phase: Phase, event: OpeningEvent): Phase {
       return "leaving";
     case "end":
       return phase === "waiting" ? "waiting" : "done";
+    case "start":
+      return event.waited >= SAFETY && !event.hidden ? "done" : phase;
     case "frame":
       if (phase !== "waiting") return phase; // a pot that comes later changes nothing
-      if (event.waited >= SAFETY) return "done";
+      if (event.hidden) return "waiting"; // nobody would see it
       if (event.potIsLive) return "full"; // also a little late, when the browser was busy until now
       return event.waited >= PATIENCE ? "simple" : "waiting";
   }

@@ -22,6 +22,8 @@ function openBrowser({ saved = null, still = false, blocked = false }: Browser) 
   vi.stubGlobal("window", { matchMedia });
   vi.stubGlobal("matchMedia", matchMedia);
   vi.stubGlobal("document", page);
+  vi.stubGlobal("location", { hash: "" });
+  vi.stubGlobal("history", {});
   return { store, page };
 }
 

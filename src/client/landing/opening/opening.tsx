@@ -1,6 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { heroPlaces, preloadScene } from "../pot-layer";
+import { usePageTop } from "./page-top";
 import { isSkipKey, nextPhase, OPENING_MARK, type OpeningEvent, type Phase } from "./phases";
 import { clearOpening, darken, fullOpening, leaveOpening, simpleOpening } from "./timeline";
 import "./opening.css";
@@ -14,6 +15,7 @@ export function Opening() {
   const asked = useRef(false);
   const skipButton = useRef<HTMLButtonElement>(null);
   const [over, setOver] = useState(false);
+  usePageTop();
 
   useLayoutEffect(() => {
     const page = document.documentElement;
@@ -24,8 +26,10 @@ export function Opening() {
     let phase: Phase = "waiting";
     let timeline: gsap.core.Timeline | undefined;
     let frame = 0;
-    const firstPaint = performance.getEntriesByName(OPENING_MARK)[0]?.startTime ?? 0;
+    // Without a mark nobody has seen the page yet.
+    let seenSince = performance.getEntriesByName(OPENING_MARK)[0]?.startTime ?? performance.now();
     page.dataset.opening = phase;
+    page.dataset.openingSafety = "off"; // from here on the page is shown by this component, not by the CSS
     preloadScene();
     darken();
 
@@ -43,13 +47,24 @@ export function Opening() {
     function finish() {
       stopListening();
       clearOpening();
-      delete page.dataset.opening;
+      forget();
       setOver(true);
     }
 
+    function forget() {
+      delete page.dataset.opening;
+      delete page.dataset.openingSafety;
+    }
+
+    const now = () => ({ waited: performance.now() - seenSince, hidden: document.hidden });
+    // Somebody comes back to the tab, so the pot gets its time once more.
+    const onVisibility = () => {
+      seenSince = performance.now();
+    };
+
     function look() {
       const potIsLive = document.querySelector("[data-pot=live]") !== null;
-      send({ type: "frame", waited: performance.now() - firstPaint, potIsLive });
+      send({ type: "frame", ...now(), potIsLive });
       if (phase === "waiting") frame = requestAnimationFrame(look);
     }
 
@@ -67,6 +82,7 @@ export function Opening() {
       window.removeEventListener("scroll", skip);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("focusin", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
     }
     window.addEventListener("pointerdown", skip, passive);
     window.addEventListener("click", skip); // the button with the keyboard or a screen reader
@@ -74,13 +90,15 @@ export function Opening() {
     window.addEventListener("scroll", skip, passive);
     window.addEventListener("keydown", onKey);
     window.addEventListener("focusin", onFocus);
-    frame = requestAnimationFrame(look);
+    document.addEventListener("visibilitychange", onVisibility);
+    send({ type: "start", ...now() });
+    if (phase === "waiting") frame = requestAnimationFrame(look);
 
     return () => {
       timeline?.kill();
       stopListening();
       clearOpening();
-      delete page.dataset.opening;
+      forget();
     };
   }, []);
 

@@ -4,7 +4,8 @@ import { isSkipKey, LETTER_ORDER, nextPhase, PATIENCE, SAFETY, type OpeningEvent
 import { applyOpening, poseAt } from "@/client/landing/poses";
 import { opening, OPENING_AT_REST } from "@/client/landing/progress";
 
-const frame = (waited: number, potIsLive = false): OpeningEvent => ({ type: "frame", waited, potIsLive });
+const frame = (waited: number, potIsLive = false, hidden = false): OpeningEvent => ({ type: "frame", waited, potIsLive, hidden });
+const start = (waited: number, hidden = false): OpeningEvent => ({ type: "start", waited, hidden });
 const skip: OpeningEvent = { type: "skip" };
 const end: OpeningEvent = { type: "end" };
 const run = (...events: OpeningEvent[]) => events.reduce(nextPhase, "waiting" as Phase);
@@ -25,8 +26,21 @@ describe("the phases of the opening", () => {
   });
 
   it("does not begin when the CSS has shown the page already", () => {
-    expect(run(frame(SAFETY))).toBe("done");
-    expect(run(frame(SAFETY + 60_000, true))).toBe("done");
+    expect(run(start(SAFETY - 1))).toBe("waiting");
+    expect(run(start(SAFETY))).toBe("done");
+    expect(run(start(SAFETY), frame(SAFETY + 100, true))).toBe("done");
+  });
+
+  it("asks only at the start if it is too late", () => {
+    expect(run(start(300), frame(SAFETY + 60_000))).toBe("simple");
+    expect(run(start(300), frame(SAFETY + 60_000, true))).toBe("full");
+  });
+
+  it("waits in a hidden tab as long as it takes, and plays when somebody comes", () => {
+    const hidden = [start(SAFETY + 5000, true), frame(PATIENCE, false, true), frame(60_000, true, true)];
+    expect(run(...hidden)).toBe("waiting");
+    expect(run(...hidden, frame(16, true))).toBe("full");
+    expect(run(...hidden, frame(16), frame(PATIENCE))).toBe("simple");
   });
 
   it("can be skipped in each phase, once", () => {
@@ -56,42 +70,73 @@ describe("the phases of the opening", () => {
   });
 });
 
-type Visit = { seen?: boolean; motion?: "on" | "off"; hash?: string; low?: boolean; blocked?: boolean };
+type Visit = { motion?: "on" | "off"; hash?: string; low?: boolean; blocked?: boolean; hidden?: boolean };
 
-function boot({ seen = false, motion = "on", hash = "", low = false, blocked = false }: Visit, session = new Map<string, string>()) {
-  if (seen) session.set("twiggy-opening", "seen");
+function boot({ motion = "on", hash = "", low = false, blocked = false, hidden = false }: Visit) {
   const dataset: Record<string, string> = {};
-  vi.stubGlobal("document", { documentElement: { dataset } });
-  vi.stubGlobal("location", { hash });
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-height") && !low }));
-  vi.stubGlobal("localStorage", { getItem: () => motion });
-  vi.stubGlobal("sessionStorage", {
-    getItem: (key: string) => {
-      if (blocked) throw new Error("Storage is blocked");
-      return session.get(key) ?? null;
-    },
-    setItem: (key: string, value: string) => session.set(key, value),
+  const history = { scrollRestoration: "auto" };
+  const mark = vi.fn();
+  let show = () => {};
+  const refuse = () => {
+    throw new Error("Storage is blocked");
+  };
+  vi.stubGlobal("document", {
+    documentElement: { dataset },
+    hidden,
+    addEventListener: (_: string, listener: () => void) => (show = listener),
   });
+  vi.stubGlobal("location", { hash });
+  vi.stubGlobal("history", history);
+  vi.stubGlobal("performance", { mark });
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-height") && !low }));
+  vi.stubGlobal("localStorage", { getItem: blocked ? refuse : () => motion });
+  vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse }); // it must not matter
   new Function(BOOT_SCRIPT)();
-  return { dataset, session };
+  return { dataset, history, mark, show: () => show() };
 }
 
 describe("the boot script decides if the opening plays", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("plays on the first load of a session, and not after a reload", () => {
-    const { dataset, session } = boot({});
-    expect(dataset.opening).toBe("waiting");
-    expect(boot({}, session).dataset.opening).toBeUndefined();
+  it("plays on every load, also when storage is blocked", () => {
+    expect(boot({}).dataset.opening).toBe("waiting");
+    expect(boot({}).dataset.opening).toBe("waiting");
+    expect(boot({ blocked: true }).dataset.opening).toBe("waiting");
   });
 
   it.each<[string, Visit]>([
-    ["it was seen", { seen: true }],
     ["motion is off", { motion: "off" }],
     ["the address has a hash", { hash: "#apps" }],
     ["the window is too low for the stage", { low: true }],
-    ["the browser cannot remember it", { blocked: true }],
   ])("does not play when %s", (_, visit) => {
     expect(boot(visit).dataset.opening).toBeUndefined();
+  });
+
+  it("starts the page at the top, but leaves an address with a hash to the browser", () => {
+    expect(boot({}).history.scrollRestoration).toBe("manual");
+    expect(boot({ motion: "off" }).history.scrollRestoration).toBe("manual");
+    expect(boot({ low: true }).history.scrollRestoration).toBe("manual");
+    expect(boot({ hash: "#apps" }).history.scrollRestoration).toBe("auto");
+  });
+
+  it("starts the clock and the safety of the CSS when the page is seen, not in the background", () => {
+    const visible = boot({});
+    expect(visible.mark).toHaveBeenCalledOnce();
+    expect(visible.dataset.openingSafety).toBe("on");
+
+    const background = boot({ hidden: true });
+    expect(background.dataset.opening).toBe("waiting");
+    expect(background.mark).not.toHaveBeenCalled();
+    expect(background.dataset.openingSafety).toBeUndefined();
+    background.show();
+    expect(background.mark).toHaveBeenCalledOnce();
+    expect(background.dataset.openingSafety).toBe("on");
+  });
+
+  it("leaves the safety off when the scripts were there before the visitor", () => {
+    const { dataset, show } = boot({ hidden: true });
+    dataset.openingSafety = "off"; // opening.tsx
+    show();
+    expect(dataset.openingSafety).toBe("off");
   });
 });

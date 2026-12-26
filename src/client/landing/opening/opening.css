@@ -174,18 +174,21 @@ html[data-opening="simple"] [data-dark] {
   color: var(--text);
 }
 
-/* ---- If the scripts never come: after 4 seconds the page shows itself. ---- */
+/*
+ * ---- If the scripts never come: after 4 seconds the page shows itself. ----
+ * boot-script.tsx turns it on when the page is first seen, opening.tsx turns it off when it takes over.
+ */
 
-html[data-opening="waiting"] {
+html[data-opening="waiting"][data-opening-safety="on"] {
   --opening-safety: 4s; /* SAFETY in phases.ts */
 }
 
-html[data-opening="waiting"] :is([data-landing-header], [data-wordmark] [data-rise], [data-hero] [data-rise], [data-hero]),
-html[data-opening="waiting"] [data-pot] img {
+html[data-opening="waiting"][data-opening-safety="on"] :is([data-landing-header], [data-wordmark] [data-rise], [data-hero] [data-rise], [data-hero]),
+html[data-opening="waiting"][data-opening-safety="on"] [data-pot] img {
   animation: opening-show 400ms var(--opening-safety) forwards;
 }
 
-html[data-opening="waiting"] :is(.opening, [data-lit]) {
+html[data-opening="waiting"][data-opening-safety="on"] :is(.opening, [data-lit]) {
   animation: opening-hide 400ms var(--opening-safety) forwards;
 }
 
