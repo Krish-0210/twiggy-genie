@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. Stage 5B gives the landing page an opening, text that moves with the scroll, and a tune that is off by default. It also fixes three things in the chat: a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign. The evals script and deployment come later and are marked "planned" below.
+Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. Stage 5B gives the landing page an opening, text that moves with the scroll, and the word HUNGRY? as strings that you can strum. It also fixes three things in the chat: a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign. The evals script and deployment come later and are marked "planned" below.
 
 For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -38,7 +38,7 @@ After getting new code, run `npm install`, `npm run db:migrate` and `npm run bui
 
 ## What to try first
 
-1. Open http://localhost:3000 and scroll through the landing page, then press **Ask Genie**. The footer's **Animations** button turns the movement off, and the choice is remembered.
+1. Open http://localhost:3000 and scroll through the landing page, then press **Ask Genie**. Near the end of the page, click once and move the mouse up and down across HUNGRY? to hear the strings. The footer's **Animations** button turns the movement off, and the choice is remembered.
 2. Create an account: any email address (nothing is sent to it), a password of 8 characters or more, city Bengaluru, diet Vegetarian, allergen Peanut, budget ₹500. Use made-up details (see [what is sent to Google](#set-up-your-gemini-key)).
 3. Send these messages one at a time. The dishes and prices Genie picks can differ from run to run.
 
@@ -59,7 +59,7 @@ The first four rows are close to what was [tried with real Gemini on the screen]
 
 | Address | Screen |
 |---|---|
-| `/` | Landing page: an opening, a pot that moves as you scroll, checks and bill, rows of sample requests, HUNGRY? as strings with an optional tune, and how to use Twiggy from another MCP app. The footer's Animations button turns the movement on or off |
+| `/` | Landing page: an opening, a pot that moves as you scroll, checks and bill, rows of sample requests, HUNGRY? as strings that play under the cursor or a finger, and how to use Twiggy from another MCP app. The footer's Animations button turns the movement on or off |
 | `/signup`, `/login` | Create an account or log in. Logged-in users are sent on to the app |
 | `/chat` | Genie: streaming replies, the steps it takes, dish cards with an Add button, the live cart (a drawer below 1100px), the order bill and the second check, clear chat |
 | `/orders` | Your last 20 orders |
@@ -70,7 +70,13 @@ The first four rows are close to what was [tried with real Gemini on the screen]
 
 The pot on the landing page is made by our own code; no model is downloaded. A still picture of the same scene (1200x1400, about 140 KB) stands in its place until the live pot is ready, and stays with reduced motion, with animations off or without WebGL.
 
-**Animations and sound.** The footer button says **Animations: on** or **Animations: off**. Without a choice of your own, the system setting decides, so reduced motion starts the page still. Your choice is kept in this browser. The opening plays only on the first load of a browser session, and not when that load has a `#` part in the address (`/#apps`). Later loads show the resting page at once. The tune is off by default. Turn it on with the sound button in the header or with **Play the tune** near the end of the page. The choice is kept for the session.
+**Animations and sound.** The footer button says **Animations: on** or **Animations: off**. Without a choice of your own, the system setting decides, so reduced motion starts the page still. Your choice is kept in this browser.
+
+**Opening.** It plays on every full load of `/`: the first visit, F5 and Ctrl+Shift+R, also after you scrolled down. The page starts at the top. If the 3D pot is not ready within 1.5 s, a simpler opening plays over the still picture. The skip button, Esc, a click, the wheel, a touch or a scroll key ends it. There is no opening with animations off, in a window lower than 540px, or when the address has a `#` part (`/#apps`), which goes to that section.
+
+**Strings.** Move the mouse or drag a finger across HUNGRY?. Each of the 24 lines that you cross swings from the touched point and plays its own note, low at the bottom and high at the top. Only the drawn parts of the letters count (plus 6px on each side), a resting cursor does not repeat a note, and a faster move is a little louder. The sound is a nylon guitar, made in code (Karplus-Strong), with no recordings.
+
+**Sound.** Sound is on by default, but a browser allows it only after a first click, tap or key press. Until then the lines swing silently and a small hint says **Click once for sound**. That first click plays nothing. To mute, use the sound button in the header or the **Sound: on** button below the strings. Muting is remembered in this browser. With animations off the lines stay still and still sound.
 
 Measured on 26 December 2026 with a production build in Chrome, on a laptop with an Intel UHD graphics chip (and a screen that can show more than 60 frames a second):
 
@@ -80,7 +86,7 @@ Measured on 26 December 2026 with a production build in Chrome, on a laptop with
 - **Pot and text:** at 21 scroll positions in 6 window sizes, nothing of the 3D scene covers any text except the large name behind it, with one exception: at 1440x700 the pot passes behind the word "talk." while that word leaves.
 - **Other pages:** `/login`, `/signup`, `/chat`, `/orders` and `/profile` load no 3D, animation or sound code.
 
-The tune was checked by measurements and by pictures of its waveform and spectrum, not by ear. In the measurements the peak stayed below full scale: about -4 dBFS for the tune alone, and 0.62 of full scale with twenty fast plucks on top. Nobody has listened to it yet.
+**The strings** (same laptop and day): strumming without a pause at 1440x900 runs at 68 frames a second, and at 74 with 1.5 pixels per point. In the calculated samples one note peaks at 0.135 of full scale and the loudest strum at 0.77. Nobody has listened to the sound yet. No real phone, Safari or Firefox was tried.
 
 ## Feature status
 
@@ -107,9 +113,10 @@ The tune was checked by measurements and by pictures of its waveform and spectru
 | Sign up, log in and profile screens | done |
 | Chat screen (`/chat`) with dish cards, cart, bill and second check | done |
 | Orders and live tracking screens | done |
-| Landing page with the scroll story, the opening, the moving text and the rows | done |
+| Landing page with the scroll story, the moving text and the rows | done |
+| Opening on every full load of the landing page | done |
 | 3D pot with spices and sparks, steam and still picture on the landing page | done |
-| HUNGRY? as strings, the tune (off by default) and the Animations switch | done |
+| HUNGRY? as strings that are strummed, the sound switch and the Animations switch | done |
 | Clear "no" closes the bill; Confirm sends the id of its bill | done |
 | Rupee sign on the screens (the API and MCP keep "Rs") | done |
 | Browser test (`npm run test:e2e`) and demo server with a scripted model | done |
@@ -122,7 +129,7 @@ The tune was checked by measurements and by pictures of its waveform and spectru
 - Postgres 17 with Drizzle ORM
 - Zod for validation
 - Plain CSS (CSS Modules and one theme file) for the screens
-- Three.js, React Three Fiber, GSAP and Web Audio on the landing page only (the tune is rendered in a Web Worker)
+- Three.js, React Three Fiber, GSAP and Web Audio on the landing page only (the notes of the strings are made in a Web Worker)
 - Playwright for the browser test
 - Vercel AI SDK with Google Gemini, and the official MCP client, for Genie
 - Vitest for tests
@@ -1405,11 +1412,15 @@ There are no fixed test accounts. Create one on the sign up screen (`/signup`) a
 - Unit tests: `npm test`. They need no database and no Docker.
 - Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
 - MCP tests: `npm run test:mcp`. They need Postgres. The script runs `next build`, then starts `next start` on a free port with `DATABASE_URL` pointing at `twiggy_test`, checks that the server really uses `twiggy_test`, runs the tests in `tests/mcp` with the official MCP client (one client pinned to 2026-07-28 and one that starts with `initialize`), and stops the server at the end.
-- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (4 tests): one signs up, orders with the scripted model, confirms and tracks the order; one cancels a bill and checks that a later yes orders nothing; one answers an old bill from a second tab and checks that nothing is ordered; one checks that a protected page asks to log in.
+- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (18 tests):
+  - order (3): one signs up, orders with the scripted model, confirms and tracks the order; one cancels a bill and checks that a later yes orders nothing; one answers an old bill from a second tab and checks that nothing is ordered.
+  - smoke (1): a protected page asks to log in.
+  - opening (9): the opening plays on the first load and after two reloads from further down, can be skipped, has a visible simple version without 3D, and stays away with animations off or a `#` part.
+  - strings (5): silence before the first click, one note per line on a fast move, the remembered mute, still lines with animations off, and a finger that strums while the page scrolls.
 - Unit, integration and MCP tests together: `npm run test:all`.
 - No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
-Last full run, 26 December 2026, all passed: 1095 unit, 291 integration, 288 MCP and 4 browser tests, with typecheck, lint and build clean.
+Last full run, 26 December 2026, all passed: 1154 unit, 291 integration, 288 MCP and 18 browser tests, with typecheck, lint and build clean.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -1660,3 +1671,31 @@ Stage 5B was asked for in one brief: three fixes in the chat (a clear "no" close
 
 - Wrote the brief: the three fixes and their tests, the opening, the scroll effects, the text animation, the ending as strings with a tune, the small touches in the app, and the rules for reduced motion, speed and layout.
 - Decided to have it built without reviewing the plan first.
+
+### Stage 5C
+
+Stage 5C was a small change to the landing page, asked for in one brief: the opening has to play after every refresh, the automatic tune is replaced by strings that the visitor strums with the cursor, and the light at the cursor gets a little stronger and smaller. It was built with the same tools. Nothing was pushed or deployed.
+
+**Tools used**
+
+- **Claude Code**, with a **planner** agent that wrote the task-by-task plan (tasks 68 to 71), **builder** agents that each did one task, checked it and wrote a short report, and an orchestrating session that ran them.
+
+**Models**
+
+- Claude Opus for tasks 68 (the opening) and 69 (the strumming).
+- Claude Haiku for task 70 (the light at the cursor).
+- Claude Sonnet for task 71 (this documentation).
+
+**What the AI did**
+
+- The orchestrating session measured why the opening did not play after a refresh, on a production build: a "seen" flag in `sessionStorage` blocked every load after the first, and behind it the browser restored the old scroll position, which counted as a skip or left the opening above the visible part.
+- The orchestrating session wrote the design decisions for the three changes, reviewed the code and ran the checks. The planner wrote the plan.
+- The builders wrote the code and tests. While building the opening, it was found that Chrome uses the scroll setting that the old page had when it was left, so the page also sets it on `pagehide` (`page-top.ts`).
+- Made the sound in code and checked its level by adding up the samples of whole strums. Nobody has listened to it.
+- Ran the full checks. A tab opened in the background was only simulated, and no real phone, Safari or Firefox was tried.
+
+**What I did**
+
+- Wrote the brief.
+- Reported that the opening did not play after a refresh.
+- Decided how the strings, the sound and the glow should be.
