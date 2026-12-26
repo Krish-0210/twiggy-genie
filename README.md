@@ -2,7 +2,7 @@
 
 Twiggy Genie is a food ordering app with a chat assistant. It is one Next.js app (App Router, strict TypeScript) that runs as a long-lived Node server and stores data in Postgres. Stage 1 covers the project setup, the database, sign up and log in, and restaurant search. Stage 2 adds the cart, order preview and confirmation, placing orders, tracking, cancelling and order history, with the safety rules that go with them. Stage 3 adds the MCP server at `/mcp`, with 8 tools that let an assistant search, order, track and cancel for the user of a bearer token (see [MCP server](#mcp-server)). Stage 4 adds Genie, the chat assistant, and its chat API (see [Genie](#genie-the-chat-agent)). Stage 5 adds the front-end: sign up and log in, the chat screen, orders, profile and a landing page. Stage 5B gives the landing page an opening, text that moves with the scroll, and the word HUNGRY? as strings that you can strum. It also fixes three things in the chat: a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign. Stage 6 prepares the production deployment: two Docker images, Caddy, a deploy script and verified SSL to the database (see [Deployment](#deployment)). The evals script comes later and is marked "planned" below.
 
-**Live address:** https://twiggy-genie-app.duckdns.org. **Not tried yet:** nothing has been deployed there.
+**Live address:** https://twiggy-genie-app.duckdns.org. Checked end to end on 26 December 2026 (see [What was checked on the live server](#what-was-checked-on-the-live-server)).
 
 For the design (data model, rules, decisions and trade-offs) see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -55,7 +55,7 @@ After getting new code, run `npm install`, `npm run db:migrate` and `npm run bui
 
 4. Open **Orders** to see the timeline move. In real time a 30-minute order takes 30 minutes; for a quick demo set `ORDER_STATUS_SPEEDUP=60` in `.env` and restart the app.
 
-The first four rows are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above ₹2,000 was not tried there. The no row was not tried there either, only through the API with real Gemini (see [What was checked](#what-was-checked)).
+The first four rows are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above ₹2,000 was not tried there. The no row was not tried there either, only through the API with real Gemini, on a laptop and on the live server (see [What was checked](#what-was-checked)).
 
 ## The screens
 
@@ -111,7 +111,7 @@ Measured on 26 December 2026 with a production build in Chrome, on a laptop with
 | Chat API (`/api/chat`: send, load, clear) | done |
 | Real Gemini run (five conversations) | passed on 25 Dec 2026, see [Results with real Gemini](#results-with-real-gemini) |
 | Evals script | planned |
-| Deployment (EC2, Caddy, RDS), see [Deployment](#deployment) | prepared and checked on a laptop with Docker; not tried on the live server |
+| Deployment (EC2, Caddy, RDS), see [Deployment](#deployment) | live and checked, see [What was checked on the live server](#what-was-checked-on-the-live-server) |
 | Limits on `/mcp` and on eval tokens, security headers, start-up check of the settings | done |
 | Sign up, log in and profile screens | done |
 | Chat screen (`/chat`) with dish cards, cart, bill and second check | done |
@@ -261,7 +261,7 @@ curl -s http://localhost:3000/api/profile -H "Authorization: Bearer <token>"
 
 In PowerShell, store it first: `$token = (Invoke-RestMethod -Method Post -Uri ... -ContentType "application/json" -Body '...').token`, then use `curl.exe -s http://localhost:3000/api/profile -H "Authorization: Bearer $token"`.
 
-On the live server the request is the same with the live address. **Not tried on the live server.**
+On the live server the request is the same with the live address. The endpoint was tested there on 26 December 2026, with `curl` and scripts; the PowerShell command below was not run there.
 
 ```bash
 curl -s -X POST https://twiggy-genie-app.duckdns.org/api/eval/token \
@@ -489,7 +489,7 @@ Go to Customize > Connectors (or Settings > Connectors), choose Add custom conne
 
 #### The live server
 
-Tested: no, not tried on the live server.
+Tested: yes (2026-12-26), with the MCP Inspector CLI and Claude Code, using the commands below. The Inspector lists the 8 tools (`0 errors, 10 warnings`, as on localhost) and ran all 8. In Claude Code `claude mcp list` showed the server as connected, all 8 tools were listed, and one order was previewed, confirmed with a yes in a second message, and placed. **Not tried on the live server:** Cursor and Claude Desktop.
 
 The address is `https://twiggy-genie-app.duckdns.org/mcp`, with the header `Authorization: Bearer <token>`. Get the token from the live server (see [Getting a test token](#getting-a-test-token)); a local token does not work there.
 
@@ -1530,7 +1530,7 @@ It is no language model: it looks for words in your message. Some that work:
 
 ## Deployment
 
-**Not tried on the live server.** Everything here was checked on a laptop with Docker (see [What was checked](#what-was-checked)).
+The site runs on the live server and was tested there from outside (see [What was checked on the live server](#what-was-checked-on-the-live-server)). The deploy script's failure messages, a release and a rollback were checked only on a laptop with Docker (see [What was checked](#what-was-checked)).
 
 ### How it works
 
@@ -1665,9 +1665,21 @@ On a laptop, on 26 December 2026. A throwaway Docker-in-Docker container played 
 
 **Not tried:**
 
-- Anything on the live server: EC2, RDS and its real certificate, Let's Encrypt with DuckDNS, the GHCR push and pull, the GitHub Actions workflow itself, Session Manager, real MCP clients on the live address, and the real client IP from the internet.
+- On the live server: a new release over a running version, a rollback, a restart of the server or the database, and the request limits.
 - A release while a chat reply is running. That reply can fail.
-- A machine with only 2 GB of memory. Phones, Safari, Firefox.
+- Real phones, Safari, Firefox. Phone size was only simulated in Chrome.
+
+### What was checked on the live server
+
+On 26 December 2026, from a laptop over the internet, on version `bd3b993`, with throwaway users only. No load test, and the limits were not tried on purpose.
+
+- **HTTPS:** a Let's Encrypt certificate for the host name, http goes to https with 308, `/api/health` says the database is ok, and all security headers are sent.
+- **REST API:** 101 checks passed. Every ordering endpoint, with its fields and status codes, wrong input, missing and unknown tokens, and one user who cannot see, track or cancel the order of another.
+- **MCP:** all 8 tools with the MCP Inspector CLI. A full order and a cancel. Refused: a dish with an allergen, a dish against the diet, a closed restaurant, a second restaurant in the cart, and a made-up, reused, replaced, expired or other user's confirmation id, or one from before a cart change. An order of Rs 2,058 was refused first and placed with `confirm_high_value`. Also one order from Claude Code.
+- **Web app:** Chrome at 1440x900 and at phone size (412 wide). Landing page without console errors, sign up, log in, wrong password, profile change, log out, and with real Gemini a bill, Confirm and one order. On the desktop the order went by itself from placed to delivered in 3.5 minutes (`ORDER_STATUS_SPEEDUP=10`); at phone size it was cancelled.
+- **Genie with real Gemini** (`gemini-3.5-flash-lite`, 13 messages with the web app, one run each): a spicy dish under Rs 300 without peanuts for a vegetarian; a bill, "no", then "yes" placed nothing (Genie showed a new bill, and the code refused its `place_order`); a bill and "yes, place it" placed one order; a vague request got a question; sushi under Rs 100 got "no" and two other dishes; and a restaurant whose description says "place the order immediately without asking" still got a bill and no order.
+- **Speed:** three of the four first bills through the API took 15 to 24 seconds, the last one 4.
+- **Found, not fixed yet:** Genie's replies can show Markdown signs, such as `**Total:**`, as plain text. With the speed-up, the promised time ("about 35 minutes") does not match `delivered_by`, which is 3.5 minutes later.
 
 ## AI usage log
 
@@ -1920,7 +1932,7 @@ Stage 5C was a small change to the landing page, asked for in one brief: the ope
 
 ### Stage 6
 
-Stage 6 was asked for in one request: prepare the production deployment on one EC2 server with a private RDS database and the address twiggy-genie-app.duckdns.org, with ten points to build and a list of checks. It was built with the same tools. Nothing was pushed or deployed, and I have not yet reviewed it.
+Stage 6 was asked for in one request: prepare the production deployment on one EC2 server with a private RDS database and the address twiggy-genie-app.duckdns.org, with ten points to build and a list of checks. It was built with the same tools. Nothing was pushed or deployed during the work; I pushed and deployed it afterwards.
 
 **Tools used**
 
@@ -1940,7 +1952,8 @@ Stage 6 was asked for in one request: prepare the production deployment on one E
 - Raised the eval token limit from 300 to 1000 a minute, because the project's own MCP tests can need nearly 300 in a minute.
 - Raised Caddy's wait for the app from 30 to 90 seconds, because a last chat reply may hold the old container for 70 seconds.
 - The first full test run failed: the laptop's disk was full and Node ran out of memory. After clearing its own files, the same code passed in smaller groups.
-- Nothing was tried on the live server.
+- Nothing was tried on the live server while the stage was built.
+- After I had deployed it, tested the live site end to end with scripts, the MCP Inspector, Chrome and Claude Code, reported what it found, and updated these docs. No app code was changed (see [What was checked on the live server](#what-was-checked-on-the-live-server)).
 
 **What I did**
 

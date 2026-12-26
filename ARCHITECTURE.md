@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what is built in stages 1 to 6 and, where marked "planned", what is intended next. The [deployment](#deployment) is prepared and was checked on a laptop, but it was **not tried on the live server**.
+This describes what is built in stages 1 to 6 and, where marked "planned", what is intended next. The [deployment](#deployment) is live and was tested from outside; what was tried is in the [README](README.md#what-was-checked-on-the-live-server).
 
 ## Overview
 
@@ -478,7 +478,7 @@ A layout cannot see its path, so each protected page calls `requirePageUser("/or
 
 ## Deployment
 
-Prepared in stage 6 and checked on a laptop with Docker. **Not tried on the live server.** The commands are in the [README](README.md#deployment).
+Prepared in stage 6, checked on a laptop with Docker, and now live. The commands and [what was checked on the live server](README.md#what-was-checked-on-the-live-server) are in the [README](README.md#deployment).
 
 ```mermaid
 flowchart LR
