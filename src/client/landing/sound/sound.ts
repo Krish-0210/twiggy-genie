@@ -77,8 +77,12 @@ async function unlock() {
   if (context !== made || made.state !== "running" || state === "on") return;
   stopListening();
   change("on");
-  const { startPlayer } = await import("./player");
-  if (context === made) player = startPlayer(made);
+  try {
+    const { startPlayer } = await import("./player");
+    if (context === made) player = startPlayer(made);
+  } catch {
+    if (context === made) mute(false); // the code did not load: the switch must not say "on"
+  }
 }
 
 function mute(gently: boolean) {

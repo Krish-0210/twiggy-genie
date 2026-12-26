@@ -127,6 +127,7 @@ export function Strings({ word, onPluck }: { word: string; onPluck?: OnPluck }) 
         brass: theme.getPropertyValue("--caramel").trim(),
       });
       touchable = touchLines(letters.lines, spacing, TOUCH_MARGIN * ratio);
+      held = null; // it belongs to the old lines
       view.width = box.width;
       view.height = box.height;
       view.style.top = `${-room / ratio}px`;

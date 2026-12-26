@@ -53,9 +53,11 @@ function followMouse(canvas: HTMLElement, isSeen: () => boolean, hand: Hand) {
 
   const page = document.documentElement;
   window.addEventListener("pointermove", move, { passive: true });
+  window.addEventListener("pointercancel", leave); // a link is dragged: no moves until it is dropped
   page.addEventListener("pointerleave", leave);
   return () => {
     window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointercancel", leave);
     page.removeEventListener("pointerleave", leave);
   };
 }

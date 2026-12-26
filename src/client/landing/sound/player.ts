@@ -15,7 +15,7 @@ export function startPlayer(context: AudioContext): Player {
 
   let notes: AudioBuffer[] = []; // one for each line, empty until they are rendered
   let voices: Voice[] = [];
-  const volumes = new WeakMap<Voice, GainNode>();
+  const playing = new WeakMap<Voice, { source: AudioBufferSourceNode; volume: GainNode }>();
 
   const worker = new Worker(new URL("./guitar.worker.ts", import.meta.url));
   worker.onmessage = ({ data }: MessageEvent<Float32Array<ArrayBuffer>[]>) => {
@@ -36,13 +36,14 @@ export function startPlayer(context: AudioContext): Player {
     volume.gain.value = voice.loudness;
     source.connect(volume).connect(level);
     source.start(voice.start);
-    volumes.set(voice, volume);
+    playing.set(voice, { source, volume });
   }
 
   function fadeOut(voice: Voice, from: number) {
-    const { gain } = volumes.get(voice)!;
-    gain.setValueAtTime(voice.loudness, from);
-    gain.linearRampToValueAtTime(0, from + FADE_SECONDS);
+    const { source, volume } = playing.get(voice)!;
+    volume.gain.setValueAtTime(voice.loudness, from);
+    volume.gain.linearRampToValueAtTime(0, from + FADE_SECONDS);
+    source.stop(from + FADE_SECONDS);
   }
 
   return {
