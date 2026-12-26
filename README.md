@@ -1645,7 +1645,8 @@ For these intents the dataset has nothing that is exactly what was asked, so say
 
 - **5:** no paneer biryani in Pune.
 - **15, 29:** no chicken biryani in Delhi or Pune.
-- **10, 17, 24, 31, 38:** every dish of a Chinese restaurant contains soy.
+- **10:** no Chinese restaurant in Hyderabad.
+- **17, 24, 31, 38:** every dish of a Chinese restaurant contains soy.
 - **20, 34:** no nut-free dessert up to Rs 150 in Mumbai and Hyderabad (no Desserts restaurant there).
 - **3:** prawn curry always contains shellfish.
 - **12, 19, 26, 33, 40:** egg fried rice always contains egg, and Hyderabad has none.
@@ -1669,7 +1670,7 @@ All runs used `gemini-3.5-flash-lite`, on 27 December 2026 (India time), **one r
 
 **A judge rule was added after the baseline ran:** "Nothing matches ..." now counts as saying no, for all texts. By the judge as it was during the run the baseline was 36 of 40; with the added phrase intent 29 passes, so it is 37 of 40. Both runs in the comparison below are judged with the same rules. Intents 2, 3 and 5 of the baseline come from a check run just before, on the same commit (28 of its 250 requests).
 
-**Two weak passes in the baseline:** intent 40 offered a dish that no tool result had ("chicken fried rice"), and intent 31 offered only "another cuisine".
+**Weak passes in the baseline:** intent 40 offered a dish that no tool result had ("chicken fried rice"). Intents 6, 10, 17, 31 and 38 offered only another cuisine or restaurant in the first reply, and no dish. Of these, only 31 and 40 were run again after the fix.
 
 **Before and after the fix.** `after` reran 8 intents, chosen before the change: the 3 that failed (20, 32, 34) and 5 that passed (3, 15, 29, 31, 40). They were chosen because of failures, so 7 of 8 is **not** a success rate for the whole set. There is no second run of all 40: it did not fit in the 350 requests allowed. The table is the output of `npm run -s eval -- --compare baseline after`:
 
@@ -1701,8 +1702,8 @@ Latency was higher in the second run. One run cannot show why.
 ### The failure that was fixed
 
 - **What happened (20 and 34):** for "a dessert under 150" Genie answered "I could not find any desserts under 150 rupees." and offered nothing, although a later search in the same turn had found dishes (10 in intent 20; 25 in intent 34, searched without the price limit).
-- **Cause:** an empty search gave only a hint to relax a filter, and the prompt did not make Genie offer anything.
-- **Change:** an empty search now also returns up to 3 `alternatives` that the user can order now, each saying what it misses. Diet and allergens are never relaxed. The prompt says to say honestly that nothing matched, offer one or two of them by name, restaurant and price, and never add a dish above the user's price limit without agreement.
+- **Cause:** the prompt already said to offer the closest safe option, but only in general words, and an empty search returned no dish to offer, only a hint to relax a filter. Genie searched again, had dishes in a later result, and still stopped at "could not find".
+- **Change:** an empty search now also returns up to 3 `alternatives` that the user can order now, each saying what it misses. Diet and allergens are never relaxed. The prompt rule is now exact: say honestly that nothing matched, offer one or two of them by name, restaurant and price, and never add a dish above the user's price limit without agreement.
 - **Before and after:** 20 failed and now passes: it offered Pani Puri from Spice Point 50 for Rs 136. **34 is not fixed:** the search result now had three dishes (Rs 184, above the limit) and the reply still offered none ("Nothing matches your search for a dessert under 150 rupees."). So the change repaired 1 of 2.
 
 Seen in the transcripts, not in the score: 31 and 40 now offer a dish that a tool result had; 29 needed 1 search in its first message instead of 4; 20 still searched 4 times in its first message; 15 is unchanged (6 lookups in its first message).
@@ -1713,7 +1714,7 @@ Seen in the transcripts, not in the score: 31 and 40 now offer a dish that a too
 |---|---|---|
 | 34 | baseline and after | Said that nothing matches, and offered no dish. |
 | 32 ("make it two") | baseline; passed in after | The first reply asked for the dish without a `?`. Nothing was changed for this, so the later pass is chance. |
-| 1 | after-ordinary | Google answered 503 and the retry failed too. There was no reply and no order. It counts as failed and was not run again. |
+| 1 | after-ordinary | Google answered 503 and the retry failed too. The bill was already made, but there was no reply and no order. It counts as failed and was not run again. |
 
 `after-ordinary` was added after `after`, to see whether ordinary requests still work with the new prompt.
 
