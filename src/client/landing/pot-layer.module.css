@@ -9,23 +9,23 @@
   margin: max(var(--picture-height) * -0.4, -31vw) auto 0; /* not higher than the name */
 }
 
-/* The same rule as STAGE_MEDIA in progress.ts */
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) {
-  .layer {
+/* On the stage. The same rule as useStage() in motion.ts. */
+@media (min-height: 540px) {
+  :global(html[data-motion="on"]) .layer {
     position: absolute;
     inset: 0;
     pointer-events: none;
   }
 
   /* The steam in the picture ends below the header, like the live steam. */
-  .picture {
+  :global(html[data-motion="on"]) .picture {
     position: absolute;
     inset: 0;
     mask-image: linear-gradient(transparent var(--header-height), #000 calc(var(--header-height) + 5svh));
   }
 
   /* In the picture the closed pot is 0.535 of the height, and its centre is 66% from the top. */
-  .still {
+  :global(html[data-motion="on"]) .still {
     position: absolute;
     top: calc(var(--y, var(--narrow-y)) * 100%);
     left: calc(var(--x, var(--narrow-x)) * 100%);
@@ -37,25 +37,25 @@
   }
 
   /* The live pot fades in over the picture. Only then the picture goes, so nothing shines through. */
-  .live {
+  :global(html[data-motion="on"]) .live {
     position: absolute;
     inset: 0;
     opacity: 0;
   }
 
-  [data-pot="live"] > .live {
+  :global(html[data-motion="on"]) [data-pot="live"] > .live {
     opacity: 1;
     transition: opacity 600ms ease;
   }
 
-  [data-pot="live"] > .picture {
+  :global(html[data-motion="on"]) [data-pot="live"] > .picture {
     opacity: 0;
     transition: opacity 300ms ease 600ms;
   }
 }
 
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) and (min-width: 900px) and (min-aspect-ratio: 13/10) {
-  .still {
+@media (min-height: 540px) and (min-width: 900px) and (min-aspect-ratio: 13/10) {
+  :global(html[data-motion="on"]) .still {
     top: calc(var(--y, var(--wide-y)) * 100%);
     left: calc(var(--x, var(--wide-x)) * 100%);
     height: calc(var(--height, var(--wide-height)) * 100% / 0.535);

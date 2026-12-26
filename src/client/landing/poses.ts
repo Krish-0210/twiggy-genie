@@ -1,4 +1,5 @@
 // Where the pot stands while the stage scrolls. Pure numbers: no React and no three.js here.
+import { sceneAt } from "./scenes";
 
 export type Layout = "wide" | "narrow";
 
@@ -29,14 +30,6 @@ const POSES: Record<Layout, Pose[]> = {
   ],
 };
 
-// The scroll positions in which one section changes into the next. Between them everything rests,
-// so there is time to read.
-export const MOVES = [
-  { from: 0.1, to: 0.22 },
-  { from: 0.36, to: 0.48 },
-  { from: 0.62, to: 0.74 },
-];
-
 // While a section rests, the pot still turns a little with the scroll, so it never looks frozen.
 const SLOW_TURN = 0.7;
 
@@ -48,8 +41,7 @@ export function layoutFor(width: number, height: number): Layout {
 export function poseAt(layout: Layout, progress: number): Pose {
   const poses = POSES[layout];
 
-  // 0 in the hero, 1 in Ask, 1.5 halfway from Ask to Check.
-  const position = MOVES.reduce((sum, move) => sum + ease((progress - move.from) / (move.to - move.from)), 0);
+  const position = sceneAt(progress);
   const index = Math.min(Math.floor(position), poses.length - 2);
   const from = poses[index];
   const to = poses[index + 1];
@@ -64,10 +56,4 @@ export function poseAt(layout: Layout, progress: number): Pose {
     lid: mix("lid"),
     steam: mix("steam"),
   };
-}
-
-// 0 before the move, 1 after it, with a soft start and end.
-function ease(value: number): number {
-  const t = Math.min(Math.max(value, 0), 1);
-  return t * t * (3 - 2 * t);
 }

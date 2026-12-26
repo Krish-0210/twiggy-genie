@@ -18,7 +18,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${bricolage.variable} ${figtree.variable}`}>
+    // The landing page sets an attribute on <html> before React starts, see boot-script.tsx.
+    <html lang="en" className={`${bricolage.variable} ${figtree.variable}`} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

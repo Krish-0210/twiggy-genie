@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLE } from "@/client/landing/example";
-import { layoutFor, MOVES, poseAt } from "@/client/landing/poses";
+import { layoutFor, poseAt } from "@/client/landing/poses";
+import { MOVES } from "@/client/landing/scenes";
 import { CITY_CENTRES } from "@/server/domain/cities";
 import { cartEtaMinutes, haversineKm } from "@/server/domain/eta";
 import dishes from "../../data/dishes.json";

@@ -1,0 +1,21 @@
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--edge);
+  color: var(--muted);
+  background: var(--scene-1);
+}
+
+/* "off" is wider than "on". With a fixed place on the left nothing moves. */
+.footer .motion {
+  padding-inline: 0;
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* Without scripts there is nothing to switch. */
+:global(html:not([data-motion])) .motion {
+  visibility: hidden;
+}

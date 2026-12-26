@@ -1,6 +1,6 @@
 /*
  * First the simple page: the sections stand one below the other. This is what people get without
- * scripts, with reduced motion, or in a very low window. Below, the same HTML becomes the stage.
+ * scripts, without animations, or in a very low window. Below, the same HTML becomes the stage.
  */
 
 .track {
@@ -17,11 +17,16 @@
   font-size: 37.8vw; /* the six letters fill the width between the margins */
   font-stretch: 75%;
   font-weight: 800;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em; /* also for the kerning, which single letters do not get */
   line-height: 0.86;
   color: var(--clay); /* darker than the pot and the steam in front of it */
   text-align: center;
   white-space: nowrap;
+}
+
+/* A letter turns in 3D around its own foot. */
+.wordmark span {
+  display: inline-block;
 }
 
 .panel {
@@ -94,16 +99,16 @@
   }
 }
 
-/* The stage. The same rule as STAGE_MEDIA in progress.ts, plus a browser that runs scripts. */
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) {
-  .track {
+/* The stage. The same rule as useStage() in motion.ts. --track and --how come from scenes.ts. */
+@media (min-height: 540px) {
+  :global(html[data-motion="on"]) .track {
     position: relative;
     display: block;
-    height: 400svh;
+    height: calc(var(--track) * 100svh);
     margin-top: calc(-1 * var(--header-height)); /* the stage begins behind the header */
   }
 
-  .stage {
+  :global(html[data-motion="on"]) .stage {
     position: sticky;
     top: 0;
     display: block;
@@ -111,13 +116,13 @@
     overflow: hidden;
   }
 
-  /* The scroll position of Ask: 0.29 of the way through the three screens of scrolling. */
-  .anchor {
+  /* The scroll position in which Ask rests. The track scrolls one screen less than its length. */
+  :global(html[data-motion="on"]) .anchor {
     position: absolute;
-    top: calc(0.29 * 300svh);
+    top: calc(var(--how) * (var(--track) - 1) * 100svh);
   }
 
-  .wordmark {
+  :global(html[data-motion="on"]) .wordmark {
     position: absolute;
     top: calc(var(--header-height) + 1svh);
     right: 0;
@@ -125,7 +130,7 @@
   }
 
   /* Narrow: the pot above, the text in the lower half. */
-  .panel {
+  :global(html[data-motion="on"]) .panel {
     position: absolute;
     inset: 48svh 0 0;
     grid-template-columns: minmax(0, 1fr);
@@ -136,45 +141,45 @@
     margin-inline: auto;
   }
 
-  .hero ~ .panel {
+  :global(html[data-motion="on"]) .hero ~ .panel {
     background: none;
     opacity: 0;
     pointer-events: none;
   }
 
-  .hero {
+  :global(html[data-motion="on"]) .hero {
     inset-block-start: min(63svh, 100svh - 225px);
   }
 
-  .right {
+  :global(html[data-motion="on"]) .right {
     inset-block-start: 44svh;
   }
 
-  .last {
+  :global(html[data-motion="on"]) .last {
     inset-block-start: 43svh;
   }
 }
 
 /* On a low phone the bill is shorter and has no room for the address. */
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) and (max-width: 640px) and (max-height: 700px) {
-  .last {
+@media (min-height: 540px) and (max-width: 640px) and (max-height: 700px) {
+  :global(html[data-motion="on"]) .last {
     inset-block-start: 41svh;
   }
 
-  .last [data-bill] {
+  :global(html[data-motion="on"]) .last [data-bill] {
     padding-block: var(--space-4) var(--space-5);
   }
 
-  .last dl {
+  :global(html[data-motion="on"]) .last dl {
     display: none;
   }
 }
 
 /* The stage with the pot beside the text. The same rule as layoutFor in poses.ts. */
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) and (min-width: 900px) and (min-aspect-ratio: 13/10) {
-  .panel,
-  .right,
-  .last {
+@media (min-height: 540px) and (min-width: 900px) and (min-aspect-ratio: 13/10) {
+  :global(html[data-motion="on"]) .panel,
+  :global(html[data-motion="on"]) .right,
+  :global(html[data-motion="on"]) .last {
     inset: 0;
     gap: clamp(20px, 4svh, 40px);
     align-content: center;
@@ -183,29 +188,29 @@
     margin: 0;
   }
 
-  .left {
+  :global(html[data-motion="on"]) .left {
     right: 52%;
     padding-right: 0;
   }
 
-  .right {
+  :global(html[data-motion="on"]) .right {
     left: 50%;
     padding-left: 0;
   }
 
   /* Headline bottom left, the rest bottom right, and the middle belongs to the pot. */
-  .hero {
+  :global(html[data-motion="on"]) .hero {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
     padding-bottom: clamp(28px, 6svh, 64px);
   }
 
-  .pitch {
+  :global(html[data-motion="on"]) .pitch {
     width: clamp(248px, 23vw, 340px);
   }
 
-  .wordmark {
+  :global(html[data-motion="on"]) .wordmark {
     font-size: 32.4vw;
     font-stretch: 85%;
   }
@@ -213,7 +218,8 @@
 
 /* A low, wide window: wider letters fill the same width with less height. */
 @media (min-aspect-ratio: 18/10) {
-  .wordmark {
+  .wordmark,
+  :global(html[data-motion="on"]) .wordmark {
     font-size: 23.6vw;
     font-stretch: 100%;
   }

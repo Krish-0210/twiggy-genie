@@ -4,11 +4,12 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { Component, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { MathUtils, NeutralToneMapping, Vector3, type Group } from "three";
 import { layoutFor, poseAt, type Pose } from "../poses";
-import { stage } from "../progress";
+import { pointer, stage } from "../progress";
 import { Lamps, Studio } from "./lights";
 import { makeMaterials, type PotMaterials, type Quality } from "./materials";
 import { Pot, STEAM_START } from "./pot";
 import { POT_HEIGHT } from "./shapes";
+import { Spices, type SpiceScene } from "./spices";
 import { Steam, steamHeight, type Air } from "./steam";
 import { useActive } from "./use-active";
 import { useSafeFrame } from "./use-safe-frame";
@@ -121,24 +122,29 @@ function MovingPot({ quality, materials }: MovingPotProps) {
   const pose = useRef<Pick<Pose, "turn" | "lid">>({ turn: 0, lid: 0 });
   const air = useRef<Air>({ strength: 0, lid: 0, push: 0, ceiling: 1 });
   const eased = useRef({ x: 0, y: 0 }); // the cursor, followed slowly
-  const cursor = useCursor();
+  const spiceScene = useRef<SpiceScene>(null);
 
   useSafeFrame(({ size }, delta) => {
     if (!place.current || !lean.current || !steam.current) return;
-    const now = poseAt(layoutFor(size.width, size.height), stage.progress); // the scrolling is smooth already
+    const layout = layoutFor(size.width, size.height);
+    const now = poseAt(layout, stage.progress); // the scrolling is smooth already
     pose.current = now;
     const x = (now.x - 0.5) * VISIBLE_HEIGHT * (size.width / size.height);
     const moved = x - place.current.position.x;
     place.current.position.set(x, (0.5 - now.y) * VISIBLE_HEIGHT, 0);
     const scale = (now.height * VISIBLE_HEIGHT) / POT_HEIGHT;
     place.current.scale.setScalar(scale);
+    const halfHeight = VISIBLE_HEIGHT / 2 / scale;
+    const view = { halfWidth: halfHeight * (size.width / size.height), halfHeight };
+    spiceScene.current = { pose: now, progress: stage.progress, layout, view };
 
     const seconds = Math.min(delta, 0.1); // after a pause delta can be long
     const inHero = 1 - smoothstep(stage.progress, 0, HERO_END);
     const lag = eased.current;
+    const reach = Math.max(1, Math.hypot(pointer.x, pointer.y)); // the same effect in all directions
     eased.current = {
-      x: damp(lag.x, cursor.current.x * inHero, 4, seconds),
-      y: damp(lag.y, cursor.current.y * inHero, 4, seconds),
+      x: damp(lag.x, (pointer.x / reach) * inHero, 4, seconds),
+      y: damp(lag.y, (pointer.y / reach) * inHero, 4, seconds),
     };
     lean.current.rotation.set(lag.y * CURSOR_TILT, 0, now.tilt - lag.x * CURSOR_TILT);
 
@@ -165,27 +171,9 @@ function MovingPot({ quality, materials }: MovingPotProps) {
       <group ref={steam}>
         <Steam quality={quality} readAir={() => air.current} />
       </group>
+      <Spices quality={quality} readScene={() => spiceScene.current} />
     </group>
   );
-}
-
-/** Where the mouse is, seen from the middle of the window: a point in a circle of radius 1. */
-function useCursor() {
-  const cursor = useRef({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const move = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return;
-      const x = (event.clientX / window.innerWidth) * 2 - 1;
-      const y = (event.clientY / window.innerHeight) * 2 - 1;
-      const length = Math.max(1, Math.hypot(x, y));
-      cursor.current = { x: x / length, y: y / length };
-    };
-    window.addEventListener("pointermove", move, { passive: true });
-    return () => window.removeEventListener("pointermove", move);
-  }, []);
-
-  return cursor;
 }
 
 /** The materials of the pot, or null while their textures are being painted. */

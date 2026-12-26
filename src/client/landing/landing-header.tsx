@@ -3,6 +3,7 @@ import { Wordmark } from "@/client/app-header";
 import { LinkButton } from "@/client/ui/button";
 import { Magnetic } from "./magnetic";
 import styles from "./landing-header.module.css";
+import { RollLabel } from "./text/roll-label";
 
 // Over the stage it has no background, so the steam can rise behind it. stage.tsx sets data-solid
 // when the stage has scrolled away and text passes below.
@@ -19,7 +20,9 @@ export function LandingHeader() {
         </a>
         <Link href="/login">Log in</Link>
         <Magnetic>
-          <LinkButton href="/chat">Ask Genie</LinkButton>
+          <LinkButton href="/chat">
+            <RollLabel>Ask Genie</RollLabel>
+          </LinkButton>
         </Magnetic>
       </nav>
     </header>

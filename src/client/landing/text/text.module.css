@@ -1,0 +1,95 @@
+/* Transforms do not work on plain inline text. */
+.mask,
+.word,
+.rise,
+.bright,
+.wipe,
+.ink {
+  display: inline-block;
+}
+
+.word {
+  transform-origin: 0 100%;
+}
+
+/*
+ * A window around each word: outside of it the word is not seen. It is a little larger than the line,
+ * so no letter is cut. clip-path and not overflow, because overflow would move the baseline.
+ */
+:global(html[data-motion="on"]) .mask {
+  clip-path: inset(-0.12em -0.12em -0.22em);
+}
+
+.accent {
+  position: relative;
+  display: inline-block;
+}
+
+/* Two windows that move over a text that stands still: one uncovers it, one is the passing shine. */
+.wipe {
+  clip-path: inset(-0.2em -0.15em -0.3em);
+}
+
+.shine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.7em;
+  clip-path: inset(-0.2em 0 -0.3em);
+  opacity: 0;
+}
+
+.gleam {
+  display: block;
+  color: var(--caramel);
+  white-space: nowrap;
+}
+
+/* The final number gives the width, so nothing around it moves while the shown number counts. */
+.count {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+}
+
+.count > * {
+  grid-area: 1 / 1;
+}
+
+.final {
+  visibility: hidden;
+}
+
+.shown {
+  text-align: right;
+}
+
+/* A button label and its copy below. Both roll up by one line. */
+.roll {
+  position: relative;
+  display: inline-block;
+  overflow: clip;
+  overflow-clip-margin: 0.05em;
+}
+
+.label {
+  display: block;
+}
+
+.label + .label {
+  position: absolute;
+  top: 100%;
+  left: 0;
+}
+
+:global(html[data-motion="on"]) .label {
+  transition: transform 420ms var(--glide);
+}
+
+:global(html[data-motion="on"] :is(a, button):focus-visible) .label {
+  transform: translateY(-100%);
+}
+
+@media (hover: hover) {
+  :global(html[data-motion="on"] :is(a, button):hover) .label {
+    transform: translateY(-100%);
+  }
+}

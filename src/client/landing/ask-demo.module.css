@@ -17,7 +17,7 @@
 }
 
 .caret {
-  display: inline-block;
+  display: none;
   width: 2px;
   height: 1.1em;
   margin-inline: 1px -3px;
@@ -101,8 +101,6 @@
   color: var(--caramel);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .caret {
-    display: none;
-  }
+:global(html[data-motion="on"]) .caret {
+  display: inline-block;
 }

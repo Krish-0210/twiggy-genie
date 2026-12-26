@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import { useStage } from "./motion";
 import styles from "./pot-layer.module.css";
 import { layoutFor, poseAt, type Layout } from "./poses";
-import { stage, STAGE_MEDIA } from "./progress";
+import { stage } from "./progress";
 
 // The 3D code is its own file, loaded only when it is needed. If it does not arrive, the still
 // picture simply stays.
@@ -17,7 +18,7 @@ const PotCanvas = dynamic(() => import("./scene/pot-canvas").catch(() => () => n
 // over the picture. Without the stage, without WebGL or after an error the picture stays.
 export function PotLayer() {
   const layer = useRef<HTMLDivElement>(null);
-  const hasStage = useSyncExternalStore(watchStage, isStage, () => false);
+  const hasStage = useStage();
   const idle = useIdle();
   const [failed, setFailed] = useState(false);
   const [drawn, setDrawn] = useState(false);
@@ -67,13 +68,6 @@ export function PotLayer() {
     </div>
   );
 }
-
-function watchStage(changed: () => void) {
-  const media = window.matchMedia(STAGE_MEDIA);
-  media.addEventListener("change", changed);
-  return () => media.removeEventListener("change", changed);
-}
-const isStage = () => window.matchMedia(STAGE_MEDIA).matches;
 
 /** False until the page is loaded and the browser has a quiet moment. */
 function useIdle(): boolean {

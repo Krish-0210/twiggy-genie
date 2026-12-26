@@ -1,0 +1,17 @@
+/* Without the stage every section has its own tone, and these layers are not there. */
+.tone {
+  display: none;
+}
+
+@media (min-height: 540px) {
+  :global(html[data-motion="on"]) .tone {
+    position: absolute;
+    inset: 0;
+    display: block;
+    background: var(--tone);
+  }
+
+  :global(html[data-motion="on"]) .tone:not(:first-child) {
+    opacity: 0;
+  }
+}

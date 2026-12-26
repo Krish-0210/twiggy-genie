@@ -7,7 +7,7 @@
   justify-content: space-between;
   height: var(--header-height);
   padding-inline: var(--edge);
-  background-color: inherit; /* the tone of the scene, also while it changes */
+  background: var(--scene-1);
 }
 
 .nav {
@@ -42,9 +42,13 @@
   }
 }
 
-/* The same rule as STAGE_MEDIA in progress.ts */
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 540px) {
-  .header:not([data-solid]) {
-    background-color: transparent;
+/* Over the stage it is see-through. Below, it has the tone of the last scene. */
+@media (min-height: 540px) {
+  :global(html[data-motion="on"]) .header {
+    background: transparent;
+  }
+
+  :global(html[data-motion="on"]) .header[data-solid] {
+    background: var(--scene-4);
   }
 }
