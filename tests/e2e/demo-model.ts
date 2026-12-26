@@ -6,7 +6,7 @@
 // the same time, and a restart of the server changes nothing.
 import { MockLanguageModelV4 } from "ai/test";
 import { formatRupees } from "@/server/domain/pricing";
-import { errorCodeOf, isClearYes } from "@/server/genie/gate";
+import { errorCodeOf, isClearNo, isClearYes } from "@/server/genie/gate";
 import type { GenieModel } from "@/server/genie/model";
 import type { GenieProfile } from "@/server/genie/prompt";
 import type { ToolName } from "@/server/mcp/descriptions";
@@ -85,6 +85,8 @@ type Behaviour = {
   pace?: Pace;
 };
 
+const CANCEL_ORDER = /^cancel\b.*\border\b/i;
+
 const BEHAVIOURS: Behaviour[] = [
   // Failed turns, see failOnPurpose.
   { when: /^fail\b/i, next: failOnPurpose },
@@ -93,7 +95,7 @@ const BEHAVIOURS: Behaviour[] = [
 
   // Answers to the bill.
   { when: isClearYes, next: placeOrder },
-  { when: /^(no|nope|nahi|cancel|stop)\b(?=$|[.,!]| thanks)/i, next: () => say("Okay, I did not place anything. Your cart is still there.") },
+  { when: isNo, next: () => say("Okay, I did not place anything. Your cart is still there.") },
   { when: /^(ok(ay)?,? )?(wait|hmm|maybe|not sure|let me think)\b/i, next: unclearReply },
 
   // The cart and the bill.
@@ -103,7 +105,7 @@ const BEHAVIOURS: Behaviour[] = [
   { when: /\b(what|show|see|view|check)\b.*\bcart\b/i, next: lookAtCart },
 
   // Orders.
-  { when: /^cancel\b.*\border\b/i, next: cancelOrder },
+  { when: CANCEL_ORDER, next: cancelOrder },
   { when: /\btrack\b|\bstatus\b|\bwhere\b.*\border\b/i, next: trackOrder },
 
   // Food.
@@ -115,6 +117,12 @@ const BEHAVIOURS: Behaviour[] = [
   { when: /\b(order|get me|want|please|add)\b|^(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\b/i, next: orderDish },
   { when: () => true, next: searchOnly },
 ];
+
+// The yes and no words of the server know more than this regex, such as "नहीं". "cancel my order"
+// is also a clear no to a bill, but here it means an order that was placed.
+function isNo(text: string): boolean {
+  return /^(no|nope|nahi|cancel|stop)\b(?=$|[.,!]| thanks)/i.test(text) || (isClearNo(text) && !CANCEL_ORDER.test(text));
+}
 
 let calls = 0;
 
