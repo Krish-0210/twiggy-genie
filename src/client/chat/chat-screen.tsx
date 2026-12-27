@@ -17,6 +17,7 @@ import { langOf, MessageList } from "./message-list";
 import { Starters, type ChatProfile } from "./starters";
 import { useChat } from "./use-chat";
 import { useFollow } from "./use-follow";
+import { useLiveOrders } from "./use-live-orders";
 import { MicrophoneButton, VoiceSettings, VoiceStatus } from "./voice-controls";
 
 type ChatScreenProps = { profile: ChatProfile & { addressLine: string }; usual: UsualDish | null };
@@ -40,6 +41,7 @@ export function ChatScreen({ profile, usual }: ChatScreenProps) {
   // A new list whenever one of them changes, because each can change the height below the messages.
   const below = useMemo(() => [chat.problem, activity, voice.note, voice.phase], [chat.problem, activity, voice.note, voice.phase]);
   const { isAway, jumpToEnd } = useFollow(messagesRef, turns, below);
+  const { orders, connectedTo, stageNews } = useLiveOrders(turns);
 
   function sendSpoken(text: string) {
     chat.sendSpoken(text);
@@ -122,6 +124,7 @@ export function ChatScreen({ profile, usual }: ChatScreenProps) {
               turns={turns}
               arrived={chat.arrived}
               card={card}
+              liveOrders={{ orders, connectedTo }}
               busy={!chat.canSend}
               isReopened={activity === "opening"}
               now={chat.now}
@@ -138,6 +141,9 @@ export function ChatScreen({ profile, usual }: ChatScreenProps) {
         {/* The finished reply, once. The words that appear one by one are not read out. */}
         <p role="status" className="visually-hidden" lang={langOf(chat.announcement)}>
           {chat.announcement}
+        </p>
+        <p role="status" className="visually-hidden">
+          {stageNews}
         </p>
 
         <div className={styles.dock}>

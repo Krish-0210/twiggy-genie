@@ -7,22 +7,25 @@ import { closedText, millisLeft, previewCardOf, shouldFoldDishes, spokenTime, wa
 import { SecondCheck } from "./cards/second-check";
 import { CANCEL_MESSAGE, canAnswer, YES_MESSAGE, type ConfirmationCard } from "./confirmation";
 import type { Turn } from "./types";
+import type { LiveOrders } from "./use-live-orders";
 
 export type TurnCardsProps = {
   turn: Turn;
   isNew: boolean; // it finished just now, so its cards animate in
   card: ConfirmationCard; // the one card of the whole chat. It belongs to the turn card.messageId
+  liveOrders: LiveOrders;
   busy: boolean; // nothing can be sent now: every button is disabled
   now: Date; // moves once a second while the card can be answered
   // Sends a normal message of the user. confirmationId: the bill it says yes to.
   onSend: (text: string, confirmationId?: string) => void;
 };
 
-export function TurnCards({ turn, isNew, card, busy, now, onSend }: TurnCardsProps) {
+export function TurnCards({ turn, isNew, card, liveOrders, busy, now, onSend }: TurnCardsProps) {
   // The words come first. A card above them would be pushed down line by line.
   if (turn.status === "running") return null;
 
   const previewCard = previewCardOf(turn, card);
+  const orderId = turn.order?.order.order_id;
   return (
     <>
       {turn.dishes.length > 0 && (
@@ -44,8 +47,16 @@ export function TurnCards({ turn, isNew, card, busy, now, onSend }: TurnCardsPro
           <Bill preview={turn.preview} arriving={isNew} />
         ))
       )}
-      {/* Comes from order_updated only. What the reply says about an order is never a card. */}
-      {turn.order && <OrderCard order={turn.order.order} placed={turn.order.placed} arriving={isNew} />}
+      {/* Comes from order_updated only. What the reply says about an order is never a card.
+          The stage is the current one, from the order stream. */}
+      {turn.order && orderId && (
+        <OrderCard
+          order={liveOrders.orders.get(orderId) ?? turn.order.order}
+          placed={turn.order.placed}
+          isLive={liveOrders.connectedTo === orderId}
+          arriving={isNew}
+        />
+      )}
     </>
   );
 }

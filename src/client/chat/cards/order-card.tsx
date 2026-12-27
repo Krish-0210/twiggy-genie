@@ -6,16 +6,19 @@ import { Card } from "@/client/ui/page";
 import type { OrderOutput } from "../types";
 import styles from "./order-card.module.css";
 
-// What the server said about an order in this turn. placed: it was ordered just now. Otherwise it
-// was only looked up or cancelled, and the card is quieter.
+// An order of this turn, in its current stage. placed: it was ordered in this turn. Otherwise it was
+// only looked up or cancelled, and the card is quieter.
 type OrderCardProps = {
   order: OrderOutput;
   placed: boolean;
+  isLive: boolean; // the order stream is connected
   arriving: boolean; // the answer came just now: a placed order gets its moment
 };
 
-export function OrderCard({ order, placed, arriving }: OrderCardProps) {
+export function OrderCard({ order, placed: wasPlaced, isLive, arriving }: OrderCardProps) {
   const cancelled = order.status === "CANCELLED";
+  const placed = wasPlaced && !cancelled;
+  const stage = STAGE_TEXT[order.status];
   const count = order.items.reduce((sum, item) => sum + item.quantity, 0);
   const isDone = placed || order.status === "DELIVERED";
   return (
@@ -30,7 +33,12 @@ export function OrderCard({ order, placed, arriving }: OrderCardProps) {
           </span>
           <div>
             {!placed && <p className={styles.kind}>Order status</p>}
-            <h2>{placed ? "Order placed" : STAGE_TEXT[order.status].label}</h2>
+            <h2>{placed ? "Order placed" : stage.label}</h2>
+            <p>
+              {placed && order.status !== "PLACED" && <strong>{stage.label}. </strong>}
+              {stage.now}
+              {isLive && <span className={styles.live}>Live</span>}
+            </p>
             <p>{order.restaurant.name}</p>
             <p className={`${styles.meta} numbers`}>
               {formatCount(count, "item")} · {formatRupees(order.total)}

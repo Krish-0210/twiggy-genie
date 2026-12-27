@@ -145,6 +145,72 @@ test("the usual dish only fills the message box", async ({ page }) => {
   expect(await orders(page)).toHaveLength(2);
 });
 
+test("the order card in the chat follows the order live", async ({ page }) => {
+  test.setTimeout(90_000); // the kitchen needs its time
+  const streams: string[] = []; // the order streams that are open now
+  const posts: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/events")) streams.push(request.url());
+    if (request.method() === "POST" && request.url().endsWith("/api/chat")) posts.push(request.url());
+  });
+  const closed = (request: { url(): string }) => {
+    if (request.url().endsWith("/events")) streams.splice(streams.indexOf(request.url()), 1);
+  };
+  page.on("requestfinished", closed);
+  page.on("requestfailed", closed);
+
+  await signUp(page);
+  const card = page.getByRole("region", { name: "Order placed" });
+  const live = page.getByText("Live", { exact: true });
+  await orderInChat(page);
+  await expect(live).toBeVisible();
+
+  const box = page.getByRole("textbox", { name: "Message to Genie" });
+  await box.focus();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(card).toContainText("Preparing.", { timeout: 30_000 });
+  await expect(page.getByText("Your order from Chaat Hub 1: Preparing.")).toBeAttached();
+  await expect(box).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(streams).toHaveLength(1);
+  expect(posts).toHaveLength(2); // the dish and the yes, nothing from the card
+
+  // More often than the limit of open streams, so a closed page must give its place back.
+  for (let i = 0; i < 4; i += 1) {
+    await page.reload();
+    await expect(card).toContainText("Preparing.");
+    await expect(live).toBeVisible();
+  }
+  streams.splice(0, streams.length - 1); // a reload does not always report the end of the old one
+
+  // A newer order takes the stream. After its cancel, made elsewhere, the older one gets it back.
+  await orderInChat(page);
+  await expect(card).toHaveCount(2);
+  await expect(card.last()).toContainText("Live");
+  await expect(live).toHaveCount(1);
+  expect(streams).toHaveLength(1);
+  const [newest] = (await orders(page)) as { order_id: string }[];
+  const cancelled = await page.request.post(`/api/orders/${newest.order_id}/cancel`, {
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(cancelled.status()).toBe(200);
+  await expect(page.getByRole("region", { name: "Order status" })).toContainText("Cancelled");
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText("Live");
+  expect(streams).toHaveLength(1);
+  expect(posts).toHaveLength(4);
+
+  await page.getByRole("link", { name: "Orders", exact: true }).first().click();
+  await expect(page).toHaveURL("/orders");
+  await expect.poll(() => streams.length).toBe(0);
+});
+
+async function orderInChat(page: Page) {
+  await send(page, "one masala dosa please");
+  await page.getByRole("region", { name: "Order preview" }).getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("region", { name: "Order placed" }).last()).toBeVisible();
+}
+
 // Orders one dish through the API, with the cookie of the page.
 async function placeOrder(page: Page, dishId: string) {
   const headers = { origin: new URL(page.url()).origin };

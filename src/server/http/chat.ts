@@ -12,12 +12,12 @@ import {
   type StartedMessage,
 } from "@/server/genie/conversation";
 import { describeError, genieError } from "@/server/genie/errors";
-import type { GenieEvent } from "@/server/genie/events";
 import { MAX_CHAT_BODY_BYTES } from "@/server/genie/limits";
 import type { McpConnection } from "@/server/genie/mcp";
 import { formatModelCall } from "@/server/genie/model-calls";
 import { getRequestToken, requireUser } from "@/server/http/auth";
 import { handleRoute, readSmallJsonBody } from "@/server/http/route";
+import { SSE_HEADERS, toSseFrame } from "@/server/http/sse";
 import type { SharedChatLimiter, SlidingWindowLimiter } from "@/server/lib/rate-limit";
 import { chatMessageSchema } from "@/server/schemas/chat";
 import { toProfileJson } from "@/server/services/profile";
@@ -113,7 +113,7 @@ function streamTurn(started: StartedMessage, keepAlive: ChatDeps["keepAlive"]): 
   async function runTurn(): Promise<void> {
     try {
       await started.run((event) => {
-        if (open) controller.enqueue(encoder.encode(toSseFrame(event)));
+        if (open) controller.enqueue(encoder.encode(toSseFrame(event.type, event)));
       });
     } catch (error) {
       // run() should never throw. If it does, the stream ends without "done".
@@ -123,20 +123,7 @@ function streamTurn(started: StartedMessage, keepAlive: ChatDeps["keepAlive"]): 
   }
   keepAlive(runTurn());
 
-  return new Response(body, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      // no-transform: compression would hold the events back.
-      "Cache-Control": "no-cache, no-transform",
-      // Tells nginx to pass every event on at once.
-      "X-Accel-Buffering": "no",
-    },
-  });
-}
-
-// One server-sent event. JSON never contains a raw line break, so the data is always one line.
-function toSseFrame(event: GenieEvent): string {
-  return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+  return new Response(body, { headers: SSE_HEADERS });
 }
 
 // ---------- Helpers ----------
