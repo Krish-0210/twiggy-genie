@@ -4,7 +4,7 @@ import type { CallResult } from "@/server/genie/gate";
 import type { McpConnection } from "@/server/genie/mcp";
 import type { ToolName } from "@/server/mcp/descriptions";
 import { formatToolErrorText } from "@/server/mcp/results";
-import type { CartOutput, OrderOutput, PreviewOutput } from "@/server/mcp/schemas";
+import type { CartOutput, OrderOutput, PreviewOutput, SearchOutput } from "@/server/mcp/schemas";
 
 const line = { dish_id: "D0001", name: "Dal", unit_price: 100, quantity: 1, line_total: 100 };
 const delivery_address = { line: "1 Test Road", lat: 12.9, lng: 77.6 };
@@ -48,6 +48,39 @@ export const ORDER: OrderOutput = {
   timeline: [],
   demo_speed: 1,
   demo_note: null,
+};
+
+// A search that found nothing, with one dish to offer instead.
+export const NO_MATCH: SearchOutput = {
+  applied_filters: { city: "Bengaluru", diet: "veg", allergens: [], q: "pizza", open_only: false },
+  total_matches: 0,
+  offset: 0,
+  limit: 10,
+  next_offset: null,
+  restaurants: [],
+  empty_reason: {
+    filter: "q",
+    message: "Nothing matches these words.",
+    relax_filter: "q",
+    suggestion: "Offer a near match.",
+    alternatives: [
+      {
+        id: "D0001",
+        name: "Dal",
+        price: 100,
+        veg_type: "veg",
+        jain_friendly: false,
+        spice_level: 2,
+        allergens: [],
+        rating: 4.2,
+        prep_minutes: 15,
+        eta_minutes: 30,
+        restaurant: { id: "R001", name: "Test Kitchen", city: "Bengaluru", cuisine: "Indian" },
+        not_met: ["q"],
+      },
+    ],
+    alternatives_note: "These do not match the words.",
+  },
 };
 
 export const ok = (data: unknown): CallResult => ({ kind: "ok", data });

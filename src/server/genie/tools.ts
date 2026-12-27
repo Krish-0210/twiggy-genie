@@ -24,6 +24,8 @@ import {
   decide,
   errorCodeOf,
   type GateState,
+  LOOKUP_TOOLS,
+  LOOKUPS_AFTER_NO_MATCH,
 } from "./gate";
 import type { McpConnection } from "./mcp";
 
@@ -56,6 +58,7 @@ export function createGuardedTools(options: GuardedToolsOptions): GuardedTools {
   let failure: AppError | null = null;
   let stopped = false;
   let dishAdded = false; // in this turn, see SWAP_ADD_FIRST in gate.ts
+  let lookupsLeft = Infinity; // in this turn, see ANSWER_NOW in gate.ts
 
   // ---------- One call at a time ----------
 
@@ -122,7 +125,7 @@ export function createGuardedTools(options: GuardedToolsOptions): GuardedTools {
       finished("VALIDATION_ERROR");
       return BAD_ARGUMENTS_TEXT;
     }
-    const refusal = decide(state, { turn, userText, tool, args, dishAdded });
+    const refusal = decide(state, { turn, userText, tool, args, dishAdded, lookupsLeft });
     if (refusal) {
       finished(refusal.code);
       return refusal.text;
@@ -138,6 +141,10 @@ export function createGuardedTools(options: GuardedToolsOptions): GuardedTools {
 
     if (result.kind === "ok") {
       if (tool === "add_to_cart" && args.quantity !== 0) dishAdded = true;
+      if (LOOKUP_TOOLS.includes(tool)) {
+        lookupsLeft -= 1;
+        if (hasOnlyNearMatches(result.data)) lookupsLeft = Math.min(lookupsLeft, LOOKUPS_AFTER_NO_MATCH);
+      }
       finished(null);
       const event = dataEvent(tool, result.data);
       if (event) emit(event);
@@ -237,6 +244,12 @@ function dataEvent(tool: ToolName, data: unknown): GenieEvent | null {
 
 function dishesEvent(dishes: FoundDish[]): GenieEvent | null {
   return dishes.length === 0 ? null : { type: "dishes_found", dishes: dishes.slice(0, MAX_DISHES_FOUND) };
+}
+
+// The search found nothing, but has dishes to offer instead. Never true for a menu.
+function hasOnlyNearMatches(data: unknown): boolean {
+  const search = searchOutputSchema.safeParse(data);
+  return search.success && (search.data.empty_reason?.alternatives.length ?? 0) > 0;
 }
 
 // The first dish of each open restaurant, then the second of each, and so on, so that the cards

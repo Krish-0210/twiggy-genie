@@ -60,6 +60,11 @@ export const GATE_REFUSALS = {
     nextStep:
       "Add the new dish first. Remove the old dish only after that succeeded. If the new dish is refused, keep the old one and tell the user.",
   },
+  ANSWER_NOW: {
+    message: "A search in this turn found no match, and you have already looked further.",
+    nextStep:
+      "Do not search again in this turn. Use the results you have: say what was not found, offer one or two dishes with restaurant and price, and ask the user. If you did not look for something the user asked for, say so.",
+  },
   PREVIEW_REQUIRED: {
     message: "There is no open preview with this confirmation id.",
     nextStep: "Call preview_order, show the preview to the user and wait for their yes.",
@@ -91,12 +96,18 @@ export const CHECK_NEXT_STEPS = {
 
 const STATE_CHANGING_TOOLS: ToolName[] = ["add_to_cart", "preview_order", "place_order", "cancel_order"];
 
+export const LOOKUP_TOOLS: ToolName[] = ["search_restaurants", "get_menu"];
+// After a search with only near matches. Enough for a second wish or another spelling, and it
+// leaves enough steps for the answer.
+export const LOOKUPS_AFTER_NO_MATCH = 2;
+
 export type GateCall = {
   turn: number;
   userText: string; // the user's message of this turn
   tool: ToolName;
   args: Record<string, unknown>; // written by the model, so not trusted
   dishAdded?: boolean; // the server already accepted a dish in this turn
+  lookupsLeft?: number; // in this turn, counted after a search with only near matches
 };
 
 // Returns why the call must not be sent, or null when it may be sent.
@@ -110,20 +121,23 @@ export function decide(state: GateState, call: GateCall): GateRefusal | null {
   //    never leaves the user with nothing.
   if (isRemoval(call) && SWAP_WORDS.test(call.userText) && !call.dishAdded) return refusal("SWAP_ADD_FIRST");
 
+  // 3. After a search without a match, Genie must answer and not search on until the step limit.
+  if (LOOKUP_TOOLS.includes(call.tool) && call.lookupsLeft === 0) return refusal("ANSWER_NOW");
+
   if (call.tool !== "place_order") return null;
 
-  // 3. The id must be the one this conversation previewed last.
+  // 4. The id must be the one this conversation previewed last.
   const { preview } = state;
   if (preview === null || call.args.confirmation_id !== preview.id) return refusal("PREVIEW_REQUIRED");
 
-  // 4. The user can only have seen the preview if it was made in an earlier turn.
+  // 5. The user can only have seen the preview if it was made in an earlier turn.
   if (call.turn <= preview.turn) return refusal("CONFIRM_IN_LATER_TURN");
 
-  // 5. The user's own words must say yes. Above Rs 2,000 this checks both the first yes and
+  // 6. The user's own words must say yes. Above Rs 2,000 this checks both the first yes and
   //    the extra yes, because each one is its own place_order call in its own turn.
   if (!isClearYes(call.userText)) return refusal("USER_YES_REQUIRED");
 
-  // 6. The extra yes counts only if the server asked for it in an earlier turn. Leaving the
+  // 7. The extra yes counts only if the server asked for it in an earlier turn. Leaving the
   //    flag out is always fine: the server then asks the question itself.
   const flag = call.args.confirm_high_value;
   const askedEarlier = preview.highValueAskedTurn !== null && preview.highValueAskedTurn < call.turn;

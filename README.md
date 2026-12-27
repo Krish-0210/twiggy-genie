@@ -859,7 +859,7 @@ Rules for a front-end:
 |---|---|
 | Only talk: "ok wait", a question, an unclear reply | stays |
 | `search_restaurants`, `get_menu`, `view_cart`, `track_order` or `cancel_order`, with any result (a `cart_updated` alone drops nothing) | stays |
-| Any tool stopped by the turn gate, which sends nothing: `CHECK_FIRST`, `SWAP_ADD_FIRST`, `PREVIEW_REQUIRED`, `CONFIRM_IN_LATER_TURN`, `USER_YES_REQUIRED`, `HIGH_VALUE_NOT_ASKED` | stays |
+| Any tool stopped by the turn gate, which sends nothing: `CHECK_FIRST`, `SWAP_ADD_FIRST`, `ANSWER_NOW`, `PREVIEW_REQUIRED`, `CONFIRM_IN_LATER_TURN`, `USER_YES_REQUIRED`, `HIGH_VALUE_NOT_ASKED` | stays |
 | `place_order` refused with `EXTRA_CONFIRMATION_REQUIRED` | stays, as the second check |
 | `add_to_cart` with any other result, even a refusal | dropped: the cart changed |
 | `preview_order` with any other result, even a refusal | dropped: replaced. A new `confirmation_request` opens a new card |
@@ -900,7 +900,7 @@ In `tool_finished` (`ok: false`), `code` can be:
 - `UNKNOWN_RESULT`: no clear answer (a timeout or a broken connection), so the call may or may not have worked. It is not sent again;
 - `UNAUTHORIZED`: the token stopped working, so nothing happened;
 - `TOOLS_UNAVAILABLE`: the chat state could not be saved;
-- a refusal by Genie's own [turn gate](ARCHITECTURE.md#the-turn-gate), in which case nothing was sent: `CHECK_FIRST`, `SWAP_ADD_FIRST`, `PREVIEW_REQUIRED`, `CONFIRM_IN_LATER_TURN`, `USER_YES_REQUIRED` or `HIGH_VALUE_NOT_ASKED`.
+- a refusal by Genie's own [turn gate](ARCHITECTURE.md#the-turn-gate), in which case nothing was sent: `CHECK_FIRST`, `SWAP_ADD_FIRST`, `ANSWER_NOW`, `PREVIEW_REQUIRED`, `CONFIRM_IN_LATER_TURN`, `USER_YES_REQUIRED` or `HIGH_VALUE_NOT_ASKED`.
 
 A failed tool call does not end the turn: Genie reads the refusal and answers.
 

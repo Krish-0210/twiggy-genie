@@ -78,6 +78,7 @@ function openCard(
 const GATE_CODES: Record<GateRefusalCode, true> = {
   CHECK_FIRST: true,
   SWAP_ADD_FIRST: true,
+  ANSWER_NOW: true,
   PREVIEW_REQUIRED: true,
   CONFIRM_IN_LATER_TURN: true,
   USER_YES_REQUIRED: true,

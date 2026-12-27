@@ -279,6 +279,7 @@ A prompt is a request: a model can misread it, or be talked out of it by text in
 |---|---|
 | `CHECK_FIRST` | An earlier change has an unknown result and the tool changes state (`add_to_cart`, `preview_order`, `place_order`, `cancel_order`). Look first with `view_cart` or `track_order` |
 | `SWAP_ADD_FIRST` | The message contains a swap word (swap, replace, exchange, badal, badle, instead of, ki jagah, बदल, की जगह, स्वैप, रिप्लेस and similar), and the model removes a dish before the server accepted one added in this turn |
+| `ANSWER_NOW` | `search_restaurants` or `get_menu`, when a search in this turn found no match but gave near matches, and 2 more lookups were already made. Genie should answer with what it has |
 | `PREVIEW_REQUIRED` | `place_order` with an id that is not this conversation's open preview |
 | `CONFIRM_IN_LATER_TURN` | `place_order` in the turn that made the preview |
 | `USER_YES_REQUIRED` | `place_order` when the user's message is not a clear yes |

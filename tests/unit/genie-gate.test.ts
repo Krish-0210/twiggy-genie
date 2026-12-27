@@ -176,6 +176,20 @@ describe("refusals before a call", () => {
     }
   });
 
+  test("ANSWER_NOW: no more lookups when none are left, and nothing else is stopped", () => {
+    const call = { turn: 1, userText: "a pizza", args: {} };
+    for (const tool of ["search_restaurants", "get_menu"] as const) {
+      const refusal = decide(EMPTY_GATE, { ...call, tool, lookupsLeft: 0 });
+      expect(refusal?.code).toBe("ANSWER_NOW");
+      expect(refusal?.text).toContain("Do not search again in this turn");
+      expect(decide(EMPTY_GATE, { ...call, tool, lookupsLeft: 1 })).toBeNull();
+      expect(decide(EMPTY_GATE, { ...call, tool })).toBeNull();
+    }
+    for (const tool of ["add_to_cart", "view_cart", "preview_order"] as const) {
+      expect(decide(EMPTY_GATE, { ...call, tool, lookupsLeft: 0 }), tool).toBeNull();
+    }
+  });
+
   test("PREVIEW_REQUIRED: place_order without a preview", () => {
     expect(new Chat().user("yes").place()).toBe("PREVIEW_REQUIRED");
   });

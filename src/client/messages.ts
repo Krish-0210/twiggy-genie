@@ -101,6 +101,7 @@ const MESSAGES: Record<ErrorCode | GenieErrorCode | GateRefusalCode | OtherCode,
   // Genie's own checks: nothing was sent
   CHECK_FIRST: { title: "Genie has to check first", hint: "An earlier change is not clear yet." },
   SWAP_ADD_FIRST: { title: "The new dish has to go in first", hint: "Your old dish stays until then." },
+  ANSWER_NOW: { title: "Genie has searched enough", hint: "It answers with what it found." },
   PREVIEW_REQUIRED: { title: "A preview is needed first", hint: "Ask Genie for a fresh preview." },
   CONFIRM_IN_LATER_TURN: { title: "You have to see the preview first", hint: "Read it, then say yes." },
   USER_YES_REQUIRED: { title: "Genie needs a clear yes", hint: "Nothing was ordered. Say yes, or say what to change." },

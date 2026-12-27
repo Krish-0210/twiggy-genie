@@ -25,7 +25,7 @@ import {
 import { createMemoryStore } from "@/server/genie/memory-store";
 import type { ModelCall } from "@/server/genie/model-calls";
 import { buildInstructions } from "@/server/genie/prompt";
-import { CART, type FakeMcp, fakeMcp, ok, ORDER, PREVIEW, refused } from "../genie/fake-mcp";
+import { CART, type FakeMcp, fakeMcp, NO_MATCH, ok, ORDER, PREVIEW, refused } from "../genie/fake-mcp";
 import { fakeModel, type FakeStep, providerError, TOKENS_PER_CALL } from "../genie/fake-model";
 
 const USER = "user-1";
@@ -231,6 +231,26 @@ describe("a failed turn", () => {
     const result = await send("loop");
     expect(result).toMatchObject({ status: "failed", errorCode: "STEP_LIMIT", toolCalls: MAX_STEPS_PER_MESSAGE });
     expect(model.calls).toHaveLength(MAX_STEPS_PER_MESSAGE);
+  });
+
+  test("a model that wants to search on after no match has to answer", async () => {
+    const search: FakeStep = [{ tool: "search_restaurants" }];
+    const reply = "I found no pizza. Would you like Dal for Rs 100 from Test Kitchen?";
+    const answer: FakeStep = (seen) => {
+      expect(seen.result("search_restaurants")).toContain("Error code: ANSWER_NOW");
+      return [{ text: reply }];
+    };
+    const mcp = fakeMcp((tool) => (tool === "search_restaurants" ? ok(NO_MATCH) : undefined));
+    const { send, model } = chat({ mcp, steps: [search, search, search, search, answer, search, say("No.")] });
+    const searches = () => mcp.sent.filter((call) => call.tool === "search_restaurants").length;
+
+    expect(await send("a pizza")).toMatchObject({ status: "done", reply });
+    expect(searches()).toBe(3);
+    expect(model.calls).toHaveLength(5);
+
+    // A new message starts fresh.
+    await send("and a burger?");
+    expect(searches()).toBe(4);
   });
 
   test("429 on both tries", async () => {
@@ -727,6 +747,7 @@ describe("what the model sees", () => {
       '"do kar do" asks for quantity 2, and is Hinglish, so the answer is in Hinglish',
       "or asks for the bill, call preview_order without asking first",
       "All other rules are the same in every language",
+      "a wish or a question in English gets an English answer",
     ]) {
       expect(content).toContain(rule);
     }
