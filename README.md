@@ -134,7 +134,7 @@ The brief, point by point:
 | M5 Guardrails in code | done, on the server and so also for `/mcp`: the saved diet and allergens, the second question above Rs 2,000, and no restaurant descriptions in tool results. An allergy that is only typed in the chat is not in the saved profile, so there the model has to filter |
 | M6 Evals | done: 40 intents. The last full run passed 36 of 40, with 0 violations. After the fixes that followed, only 11 intents were run again, see [Evals](#evals) |
 | G1 Streaming replies with a tool trace | done |
-| G2 Preference memory from past orders | **not built**. Genie knows the saved profile and the last 8 exchanges of the chat, not past orders |
+| G2 Preference memory from past orders | **partly**: the empty chat offers the dish you order most, chosen by code from past orders. Genie itself does not know past orders |
 | G3 Live tracking pushed into the chat | **partly**: the order pages ask the server about every 10 seconds. Nothing is pushed into the chat; there Genie tells the status when you ask |
 | Bonus: voice ordering | done, tried in Chrome only, see [Voice checked by hand](#voice-checked-by-hand) |
 | Bonus: Hinglish | done, tried with real Gemini in a few short conversations, see [the results](#results-with-real-gemini-in-hinglish) |
@@ -1654,8 +1654,8 @@ PowerShell: `curl.exe -s -X POST http://localhost:3000/api/orders/<order_id>/can
 - Unit tests: `npm test`. They need no database and no Docker.
 - Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
 - MCP tests: `npm run test:mcp`. They need Postgres. The script runs `next build`, then starts `next start` on a free port with `DATABASE_URL` pointing at `twiggy_test`, checks that the server really uses `twiggy_test`, runs the tests in `tests/mcp` with the official MCP client (one client pinned to 2026-07-28 and one that starts with `initialize`), and stops the server at the end.
-- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (31 tests):
-  - order (3): one signs up, orders with the scripted model, confirms and tracks the order; one cancels a bill and checks that a later yes orders nothing; one answers an old bill from a second tab and checks that nothing is ordered.
+- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (32 tests):
+  - order (4): one signs up, orders with the scripted model, confirms and tracks the order; one cancels a bill and checks that a later yes orders nothing; one answers an old bill from a second tab and checks that nothing is ordered; one presses "Your usual" and checks that it only fills the box.
   - smoke (2): a protected page asks to log in, and the security headers block nothing of the landing and log in pages.
   - opening (9): the opening plays on the first load and after two reloads from further down, can be skipped, has a visible simple version without 3D, and stays away with animations off or a `#` part.
   - strings (5): silence before the first click, one note per line on a fast move, the remembered mute, still lines with animations off, and a finger that strums while the page scrolls.
@@ -1663,7 +1663,7 @@ PowerShell: `curl.exe -s -X POST http://localhost:3000/api/orders/<order_id>/can
 - Unit, integration and MCP tests together: `npm run test:all`.
 - No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
-Last full run, 27 December 2026, all passed: 1863 unit, 348 integration, 328 MCP and 31 browser tests (the browser tests in groups), with typecheck, lint and build clean. Lint shows a few old warnings in the scripts of `.workflow`.
+Last full run, 27 December 2026, all passed: 1863 unit, 348 integration, 328 MCP and 31 browser tests (the browser tests in groups), with typecheck, lint and build clean. Lint shows a few old warnings in the scripts of `.workflow`. After "Your usual" was added on the same day, the unit tests (1863), the integration tests (358) and the browser tests of the chat (order and voice, 16) passed; the MCP tests and the other browser tests were not run again.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -2448,3 +2448,19 @@ After stage 8 I asked for one check of the documents. Only documents were change
 **What I did**
 
 - Wrote the request, and tested the voice with a real microphone in Chrome.
+
+### Your usual
+
+After the documentation check I asked for one small feature for goal G2: a button on the empty chat with the dish the user orders most. It was built on the branch `usual-order`. Nothing was merged, pushed or deployed, and Gemini was not used.
+
+**Tools and models**
+
+- **Claude Code** (Claude Opus) in one session, without planner or builder agents.
+
+**What the AI did**
+
+- Wrote the lookup (`src/server/services/usual.ts`), the button, the tests and these lines.
+
+**What I did**
+
+- Wrote the request: how the dish is chosen, what must not change, and which cases to test.
