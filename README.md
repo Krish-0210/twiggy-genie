@@ -2159,6 +2159,7 @@ Stage 2 (cart, order preview, placing orders, tracking, cancelling and the safet
   - the two-requests-at-once tests must run on real Postgres with truly parallel calls.
 - Listed the edge cases that had to be handled and tested (for example: lowering or removing a dish always works, a refused `replace_cart` changes nothing, a failed order writes nothing, another user's ids reveal nothing, cancel is checked under one lock).
 - Reviewed the work at three pauses (after tasks 17, 20 and 23), reading the real test output and the new code at each one.
+- Read `src/server/services/checkout.ts` again on 27 December.
 
 ### Stage 3
 
@@ -2344,7 +2345,7 @@ Stage 5C was a small change to the landing page, asked for in one brief: the ope
 
 ### Stage 6
 
-Stage 6 was asked for in one request: prepare the production deployment on one EC2 server with a private RDS database and the address twiggy-genie-app.duckdns.org, with ten points to build and a list of checks. It was built with the same tools. Nothing was pushed or deployed during the work (I did that afterwards), and I have not yet reviewed it.
+Stage 6 was asked for in one request: prepare the production deployment on one EC2 server with a private RDS database and the address twiggy-genie-app.duckdns.org, with ten points to build and a list of checks. It was built with the same tools. Nothing was pushed or deployed during the work (I did that afterwards). On 27 December I read the `Dockerfile`, `docker-compose.prod.yml` and `deploy/deploy.sh`, with explanations from an AI assistant.
 
 **Tools used**
 
@@ -2373,7 +2374,7 @@ Stage 6 was asked for in one request: prepare the production deployment on one E
 
 ### Stage 7
 
-Stage 7 was asked for in one request: two fixes from the live test (Markdown signs in replies, the demo speed) and the evals. It was built with the same tools. Nothing was pushed or deployed, AWS was not touched, and I have not yet reviewed it.
+Stage 7 was asked for in one request: two fixes from the live test (Markdown signs in replies, the demo speed) and the evals. It was built with the same tools. Nothing was pushed or deployed, and AWS was not touched. On 27 December I read `src/server/domain/alternatives.ts` and `scripts/eval.ts`, with explanations from an AI assistant. I did not read every file in `scripts/eval`.
 
 **Tools used**
 
@@ -2399,7 +2400,7 @@ Stage 7 was asked for in one request: two fixes from the live test (Markdown sig
 
 ### Stage 8
 
-Stage 8 was asked for in one request: repair the strings browser tests in a separate commit, then Hinglish and voice ordering, on the branch `voice-hinglish`. Nothing was pushed, merged or deployed, AWS was not touched, and I have not yet reviewed it.
+Stage 8 was asked for in one request: repair the strings browser tests in a separate commit, then Hinglish and voice ordering, on the branch `voice-hinglish`. Nothing was pushed, merged or deployed, and AWS was not touched. On 27 December I read `src/server/domain/answers.ts`, `src/client/voice/auto-send.ts` and `src/server/genie/gate.ts`, with explanations from an AI assistant, and tested the voice by hand in Chrome.
 
 **Tools used**
 
