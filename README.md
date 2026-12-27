@@ -2467,7 +2467,7 @@ After stage 8 I asked for one check of the documents. Only documents were change
 
 ### Your usual
 
-After the documentation check I asked for one small feature for goal G2: a button on the empty chat with the dish the user orders most. It was built on the branch `usual-order`. Nothing was merged, pushed or deployed, and Gemini was not used.
+After the documentation check I asked for one small feature for goal G2: a button on the empty chat with the dish the user orders most. It was built on the branch `usual-order`. Nothing was merged, pushed or deployed during the work; I did that afterwards, on 27 December. Gemini was not used.
 
 **Tools and models**
 
@@ -2480,10 +2480,11 @@ After the documentation check I asked for one small feature for goal G2: a butto
 **What I did**
 
 - Wrote the request: how the dish is chosen, what must not change, and which cases to test.
+- Tried the Order again button on the live site.
 
 ### Live tracking in the chat
 
-Then I asked for goal G3: the order card in the chat follows the order by itself. It was built on the branch `live-tracking`, which starts from `usual-order`. Nothing was merged, pushed or deployed, and Gemini was not used.
+Then I asked for goal G3: the order card in the chat follows the order by itself. It was built on the branch `live-tracking`, which starts from `usual-order`. Nothing was merged, pushed or deployed during the work; I did that afterwards, on 27 December. Gemini was not used.
 
 **Tools and models**
 
@@ -2497,3 +2498,4 @@ Then I asked for goal G3: the order card in the chat follows the order by itself
 **What I did**
 
 - Wrote the request: the route and its limits, what the card shows, when the stream must close, what must not change, and which cases to test.
+- Placed an order on localhost and watched the card change by itself.
