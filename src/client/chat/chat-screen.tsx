@@ -5,6 +5,7 @@ import { formatCount } from "@/client/format";
 import { Dialog } from "@/client/ui/dialog";
 import { ArrowDownIcon, CartIcon, PinIcon, SpinnerIcon, TrashIcon } from "@/client/ui/icons";
 import { useVoice } from "@/client/voice/use-voice";
+import type { UsualDish } from "@/server/services/usual";
 import { CartPanel } from "./cart-panel";
 import { CountedRupees } from "./counted-rupees";
 import { ChatNotice } from "./chat-notice";
@@ -18,7 +19,9 @@ import { useChat } from "./use-chat";
 import { useFollow } from "./use-follow";
 import { MicrophoneButton, VoiceSettings, VoiceStatus } from "./voice-controls";
 
-export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: string } }) {
+type ChatScreenProps = { profile: ChatProfile & { addressLine: string }; usual: UsualDish | null };
+
+export function ChatScreen({ profile, usual }: ChatScreenProps) {
   const chat = useChat();
   const { turns, activity, cart, tick } = chat;
   const [openDialog, setOpenDialog] = useState<"cart" | "clear" | null>(null);
@@ -113,7 +116,7 @@ export function ChatScreen({ profile }: { profile: ChatProfile & { addressLine: 
               Opening your chat
             </p>
           )}
-          {isEmpty && activity !== "opening" && <Starters profile={profile} onPick={fillBox} />}
+          {isEmpty && activity !== "opening" && <Starters profile={profile} usual={usual} onPick={fillBox} />}
           {!isEmpty && (
             <MessageList
               turns={turns}

@@ -115,6 +115,46 @@ test("Confirm on an old bill in a second tab shows the new bill and orders nothi
   expect(await orders(page)).toHaveLength(1);
 });
 
+test("the usual dish only fills the message box", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/api/")) sent.push(request.url());
+  });
+  await signUp(page);
+  const starters = page.getByRole("list", { name: "Not sure yet? Begin with one of these" });
+  await expect(starters.getByRole("button")).toHaveCount(4);
+
+  await placeOrder(page, "D0001");
+  await page.reload();
+  await expect(starters.getByRole("button")).toHaveCount(5);
+  await expect(starters.getByRole("button").first()).toHaveText("Order again: Mysore Masala Dosa from Chaat Hub 1");
+
+  await placeOrder(page, "D0001");
+  await page.reload();
+  const usual = starters.getByRole("button", { name: "Your usual: Mysore Masala Dosa from Chaat Hub 1" });
+  await expect(usual).toBeVisible();
+
+  sent.length = 0;
+  await usual.click();
+  const box = page.getByRole("textbox", { name: "Message to Genie" });
+  await expect(box).toHaveValue("I want 1 Mysore Masala Dosa from Chaat Hub 1");
+  await expect(box).toBeFocused();
+  await page.waitForTimeout(1_000); // only to show that nothing is sent
+  expect(sent).toEqual([]);
+  await expect(page.getByRole("complementary", { name: "Cart" })).toContainText("Nothing here yet");
+  expect(await orders(page)).toHaveLength(2);
+});
+
+// Orders one dish through the API, with the cookie of the page.
+async function placeOrder(page: Page, dishId: string) {
+  const headers = { origin: new URL(page.url()).origin };
+  await page.request.post("/api/cart/items", { headers, data: { dish_id: dishId } });
+  const preview = await page.request.post("/api/orders/preview", { headers });
+  const { confirmation_id } = await preview.json();
+  const placed = await page.request.post("/api/orders", { headers, data: { confirmation_id } });
+  expect(placed.status()).toBe(201);
+}
+
 async function signUp(page: Page) {
   await page.goto("/chat");
   await page.getByRole("link", { name: "Create an account" }).click();
