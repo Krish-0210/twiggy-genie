@@ -253,6 +253,18 @@ describe("a failed turn", () => {
     expect(searches()).toBe(4);
   });
 
+  test("after too many lookups there are still steps to order", async () => {
+    const search: FakeStep = [{ tool: "search_restaurants" }];
+    const add: FakeStep = [{ tool: "add_to_cart", args: { dish_id: "D0001" } }];
+    const steps = [search, search, search, search, search, add, ...PREVIEW_STEPS];
+    const { send, model, mcp } = chat({ steps });
+
+    expect(await send("order a dal")).toMatchObject({ status: "done" });
+    expect(model.calls).toHaveLength(MAX_STEPS_PER_MESSAGE);
+    const lookups = Array(4).fill("search_restaurants");
+    expect(sentTools(mcp)).toEqual([...lookups, "add_to_cart", "preview_order"]);
+  });
+
   test("429 on both tries", async () => {
     const { send, events, model } = chat({ steps: [[{ failWith: providerError(429) }], [{ failWith: providerError(429) }]] });
     const result = await send("hi");

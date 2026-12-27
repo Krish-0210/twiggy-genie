@@ -6,7 +6,7 @@ import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { type GenieEvent, MAX_DISHES_FOUND, TOOL_LABELS } from "@/server/genie/events";
-import { type CallResult, EMPTY_GATE, type GateState, LOOKUPS_AFTER_NO_MATCH } from "@/server/genie/gate";
+import { type CallResult, EMPTY_GATE, type GateState, LOOKUPS_AFTER_NO_MATCH, LOOKUPS_PER_TURN } from "@/server/genie/gate";
 import { MCP_CALL_TIMEOUT_MS } from "@/server/genie/limits";
 import { type McpConnection, openMcp } from "@/server/genie/mcp";
 import { createGuardedTools, type GuardedToolsOptions } from "@/server/genie/tools";
@@ -429,7 +429,7 @@ describe("dishes_found", () => {
   });
 });
 
-describe("after a search without a match", () => {
+describe("the number of lookups in one turn", () => {
   const lookups = ["search_restaurants", "get_menu"] as const;
 
   // Answers each call with the next result of the list, and repeats the last one.
@@ -460,10 +460,12 @@ describe("after a search without a match", () => {
   test.each([
     ["real matches", { ...NO_MATCH, total_matches: 1, empty_reason: null }],
     ["an empty search without near matches", { ...NO_MATCH, empty_reason: empty }],
-  ])("%s: nothing is limited", async (_name, data) => {
+  ])("%s: only the limit for the whole turn counts", async (_name, data) => {
     const { guarded, sent } = answering(data);
-    for (let n = 0; n < 5; n += 1) await run(guarded.tools, "search_restaurants");
-    expect(sent).toHaveLength(5);
+    for (let n = 0; n < LOOKUPS_PER_TURN; n += 1) await run(guarded.tools, "search_restaurants");
+    expect(sent).toHaveLength(LOOKUPS_PER_TURN);
+    expect(await run(guarded.tools, "search_restaurants")).toContain("Error code: ANSWER_NOW");
+    expect(sent).toHaveLength(LOOKUPS_PER_TURN);
   });
 });
 

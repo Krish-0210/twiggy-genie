@@ -61,7 +61,7 @@ export const GATE_REFUSALS = {
       "Add the new dish first. Remove the old dish only after that succeeded. If the new dish is refused, keep the old one and tell the user.",
   },
   ANSWER_NOW: {
-    message: "A search in this turn found no match, and you have already looked further.",
+    message: "You have already looked several times in this turn.",
     nextStep:
       "Do not search again in this turn. Use the results you have: say what was not found, offer one or two dishes with restaurant and price, and ask the user. If you did not look for something the user asked for, say so.",
   },
@@ -97,8 +97,9 @@ export const CHECK_NEXT_STEPS = {
 const STATE_CHANGING_TOOLS: ToolName[] = ["add_to_cart", "preview_order", "place_order", "cancel_order"];
 
 export const LOOKUP_TOOLS: ToolName[] = ["search_restaurants", "get_menu"];
-// After a search with only near matches. Enough for a second wish or another spelling, and it
-// leaves enough steps for the answer.
+// For one user message. 4 lookups, the refusal, add, preview and the answer are 8 steps, the limit.
+export const LOOKUPS_PER_TURN = 4;
+// After a search with only near matches. Enough for a second wish or another spelling.
 export const LOOKUPS_AFTER_NO_MATCH = 2;
 
 export type GateCall = {
@@ -107,7 +108,7 @@ export type GateCall = {
   tool: ToolName;
   args: Record<string, unknown>; // written by the model, so not trusted
   dishAdded?: boolean; // the server already accepted a dish in this turn
-  lookupsLeft?: number; // in this turn, counted after a search with only near matches
+  lookupsLeft?: number; // in this turn
 };
 
 // Returns why the call must not be sent, or null when it may be sent.
@@ -121,7 +122,7 @@ export function decide(state: GateState, call: GateCall): GateRefusal | null {
   //    never leaves the user with nothing.
   if (isRemoval(call) && SWAP_WORDS.test(call.userText) && !call.dishAdded) return refusal("SWAP_ADD_FIRST");
 
-  // 3. After a search without a match, Genie must answer and not search on until the step limit.
+  // 3. Genie must answer and not search on until the step limit.
   if (LOOKUP_TOOLS.includes(call.tool) && call.lookupsLeft === 0) return refusal("ANSWER_NOW");
 
   if (call.tool !== "place_order") return null;

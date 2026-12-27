@@ -26,6 +26,7 @@ import {
   type GateState,
   LOOKUP_TOOLS,
   LOOKUPS_AFTER_NO_MATCH,
+  LOOKUPS_PER_TURN,
 } from "./gate";
 import type { McpConnection } from "./mcp";
 
@@ -58,7 +59,7 @@ export function createGuardedTools(options: GuardedToolsOptions): GuardedTools {
   let failure: AppError | null = null;
   let stopped = false;
   let dishAdded = false; // in this turn, see SWAP_ADD_FIRST in gate.ts
-  let lookupsLeft = Infinity; // in this turn, see ANSWER_NOW in gate.ts
+  let lookupsLeft = LOOKUPS_PER_TURN; // in this turn, see ANSWER_NOW in gate.ts
 
   // ---------- One call at a time ----------
 
