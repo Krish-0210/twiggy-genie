@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what is built in stages 1 to 8. Stage 8 (Hinglish and voice) is on the branch `voice-hinglish` and is not deployed. The [deployment](#deployment) is live and was tested from outside; what was tried is in the [README](README.md#what-was-checked-on-the-live-server).
+This describes what is built in stages 1 to 8. All of it is live at https://twiggy.krishjain.in, with https://twiggy-genie-app.duckdns.org as the backup address. What was tried on the live server is in the [README](README.md#what-was-checked-on-the-live-server), and what is not built is in its [feature status](README.md#feature-status).
 
 ## Overview
 
@@ -341,7 +341,7 @@ It cannot make sure that:
 
 These rules protect the chat only. A client that connects to `/mcp` itself has its own model and no turn gate.
 
-The automated tests use a scripted model. They show what the code does when a model misbehaves in the ways scripted, **not how Gemini behaves**. Five conversations with real Gemini passed, once before and once after the changes in [the fallback model](#the-fallback-model). That is a small sample, not a proof. The no check was run once with real Gemini in the deployment check of stage 6. The id check has only been tried by the scripted model.
+The automated tests use a scripted model. They show what the code does when a model misbehaves in the ways scripted, **not how Gemini behaves**. Five conversations with real Gemini passed, once before and once after the changes in [the fallback model](#the-fallback-model). That is a small sample, not a proof. The larger sample is the [evals](#evals). The no check also ran with real Gemini, in the check of the deployment, on the live server and in a Hinglish conversation. Of the id check, only the good case ran with real Gemini (Confirm on the open bill, on the live server). An old id was only tried with the scripted model.
 
 **The language.** The prompt asks Genie to answer in the style of the latest message (English, Hinglish or Devanagari), to keep dish names and "Rs 231" as in the tool results, and to search with English menu words. The state given to the model says when the message has Devanagari letters, because the model did not always notice. This is only a request to the model.
 
@@ -396,6 +396,7 @@ The screens are part of the same Next.js app and work on the real backend. The b
 | `src/app/theme.css` | The one theme file: colours, fonts, spacing, radius. No other CSS file holds a raw colour (the 3D scene has its own material colours) |
 | `src/client/ui` | Shared parts: button, field, choices, dialog, notice, icons, veg mark, spice level |
 | `src/client/auth`, `chat`, `orders`, `profile`, `landing` | The code of each screen |
+| `src/client/voice` | Speaking a message and reading replies aloud, see [Voice](#voice) |
 
 `src/client` may import server code only as types, except the pure `src/server/domain`. ESLint enforces it, so no server code or key can reach the browser. All restaurant, dish and model text is rendered as plain text, and descriptions are never shown.
 
@@ -437,7 +438,7 @@ microphone --> browser recogniser --> words in the box --> may it go by itself? 
 
 ### Orders
 
-`polling.ts` asks `GET /api/orders/{id}` about every 10 seconds, one request at a time, pauses in a hidden tab, gives up on one request after 15 seconds and stops at DELIVERED or CANCELLED. The status always comes from the server, and Cancel is offered only when `can_cancel` is true.
+`polling.ts` asks `GET /api/orders/{id}` about every 10 seconds, one request at a time, pauses in a hidden tab, gives up on one request after 15 seconds and stops at DELIVERED or CANCELLED. The status always comes from the server, and Cancel is offered only when `can_cancel` is true. The server pushes nothing: the order card in the chat shows the order as it was when Genie answered, and links to this page.
 
 ### The landing page
 
@@ -497,7 +498,7 @@ microphone --> browser recogniser --> words in the box --> may it go by itself? 
 
 ## Front-end limits
 
-- Voice was tested only with a fake recogniser and a fake voice in Chrome, not with a real microphone or voice, a phone, Safari or Firefox.
+- The automated tests of the voice use a fake recogniser and a fake voice. With a real microphone it was tried only in Chrome (what exactly is in the [README](README.md#voice-checked-by-hand)), not on a phone, in Safari or in Firefox.
 - An old tab after a release can have an older word list than the server. The bill rule and the server's checks still apply, but the promise about automatic sends is then not exact.
 - `cancel_order` has no rule in code. A spoken cancel is not sent by itself, but that is a word list in the browser.
 - The user can still press Send on a misheard yes.
@@ -516,7 +517,7 @@ microphone --> browser recogniser --> words in the box --> may it go by itself? 
 
 ## Deployment
 
-Prepared in stage 6, checked on a laptop with Docker, and now live. The commands and [what was checked on the live server](README.md#what-was-checked-on-the-live-server) are in the [README](README.md#deployment).
+Prepared in stage 6, checked on a laptop with Docker, and now live at https://twiggy.krishjain.in (backup: https://twiggy-genie-app.duckdns.org). The commands and [what was checked on the live server](README.md#what-was-checked-on-the-live-server) are in the [README](README.md#deployment).
 
 ```mermaid
 flowchart LR
