@@ -86,7 +86,7 @@ After getting new code, run `npm install`, `npm run db:migrate` and `npm run bui
 
 4. Open **Orders** to see the timeline move. In real time a 30-minute order takes 30 minutes; for a quick demo set `ORDER_STATUS_SPEEDUP=60` in `.env` and restart the app.
 
-The Hinglish row was run with real Gemini from a script, not on the screen (see [Voice and Hinglish](#results-with-real-gemini-in-hinglish)). The first three rows and the Lemon Rice row are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above ₹2,000 was not tried there. The no row was not tried there either, only through the API with real Gemini, on a laptop and on the live server (see [What was checked](#what-was-checked)).
+The Hinglish row was run with real Gemini from a script, not on the screen. In that run Genie also put a dish in the cart. The rule that a search leaves the cart alone came later, and this sentence was not run again with it (see [the results](#results-with-real-gemini-in-hinglish)). The first three rows and the Lemon Rice row are close to what was [tried with real Gemini on the screen](#real-run-on-the-chat-screen). The order above ₹2,000 was not tried there. The no row was not tried there either, only through the API with real Gemini, on a laptop and on the live server (see [What was checked](#what-was-checked)).
 
 ## The screens
 
