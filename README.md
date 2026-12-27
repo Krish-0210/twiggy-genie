@@ -119,7 +119,7 @@ Measured on 26 December 2026 with a production build in Chrome, on a laptop with
 - **Pot and text:** at 21 scroll positions in 6 window sizes, nothing of the 3D scene covers any text except the large name behind it, with one exception: at 1440x700 the pot passes behind the word "talk." while that word leaves.
 - **Other pages:** `/login`, `/signup`, `/chat`, `/orders` and `/profile` load no 3D, animation or sound code.
 
-**The strings** (same laptop and day): strumming without a pause at 1440x900 runs at 68 frames a second, and at 74 with 1.5 pixels per point. In the calculated samples one note peaks at 0.135 of full scale and the loudest strum at 0.77. Nobody has listened to the sound yet. No real phone, Safari or Firefox was tried.
+**The strings** (same laptop and day): strumming without a pause at 1440x900 runs at 68 frames a second, and at 74 with 1.5 pixels per point. In the calculated samples one note peaks at 0.135 of full scale and the loudest strum at 0.77. I listened to the sound in Chrome. No real phone, Safari or Firefox was tried.
 
 ## Feature status
 
@@ -2336,7 +2336,7 @@ Stage 5C was a small change to the landing page, asked for in one brief: the ope
 - The orchestrating session measured why the opening did not play after a refresh, on a production build: a "seen" flag in `sessionStorage` blocked every load after the first, and behind it the browser restored the old scroll position, which counted as a skip or left the opening above the visible part.
 - The orchestrating session wrote the design decisions for the three changes, reviewed the code and ran the checks. The planner wrote the plan.
 - The builders wrote the code and tests. While building the opening, it was found that Chrome uses the scroll setting that the old page had when it was left, so the page also sets it on `pagehide` (`page-top.ts`).
-- Made the sound in code and checked its level by adding up the samples of whole strums. Nobody has listened to it.
+- Made the sound in code and checked its level by adding up the samples of whole strums. The AI could not listen to it; I listened to it later in Chrome.
 - Ran the full checks. A tab opened in the background was only simulated, and no real phone, Safari or Firefox was tried.
 
 **What I did**
