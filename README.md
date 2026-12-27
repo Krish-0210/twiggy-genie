@@ -2097,7 +2097,7 @@ On 27 December 2026, at the new address https://twiggy.krishjain.in, a short che
 
 ### My review
 
-I wrote the requirements, made the product decisions and reviewed the work after it was built. I tested the app by hand, locally and on the live site: sign up, log in, chat, ordering, cancelling and voice. On 27 December I read this whole README and went through the main code files again: checkout.ts, gate.ts, answers.ts, auto-send.ts, alternatives.ts, scripts/eval.ts, the Dockerfile, docker-compose.prod.yml and deploy.sh. The stages below say what the AI did and what I did.
+I wrote the requirements, made the main product decisions and reviewed the work after it was built. I tested the app by hand, locally and on the live site: sign up, log in, chat, ordering, cancelling and voice. On 27 December I read this whole README and went through the main code files: checkout.ts, gate.ts, answers.ts, auto-send.ts, alternatives.ts, scripts/eval.ts, the Dockerfile, docker-compose.prod.yml and deploy.sh. The stages below say what the AI did and what I did.
 
 ### Stage 1
 
@@ -2421,7 +2421,7 @@ Stage 8 was asked for in one request: repair the strings browser tests in a sepa
 - Planned the stage, then wrote the code, tests and documentation.
 - Made the strings browser tests wait until the notes are ready, with a maximum.
 - After the first real run, the orchestrating session changed the prompt: spicy means spice 3 or more, "bill" means the order preview, the model is told when a message is in Devanagari, and later that "do kar do" is Hinglish.
-- Made these choices without me: a spoken yes always needs Send, also with no bill open; a message with a cancel word is never sent by itself; the pause is 2 seconds; stopping by hand never sends; the speech language starts as English; the speaker is off after every reload; with no Hindi voice, Hindi replies are not read and the bill is asked in English.
+- Made these choices without me: a spoken yes always needs Send, also with no bill open; a message with a cancel word is never sent by itself; the pause is 2 seconds; stopping by hand never sends; the speech language starts as English; the speaker is off after every reload; with no Hindi voice, Hindi replies are not read and the bill is asked in English. I looked at these choices afterwards, tried the voice myself and kept them.
 - Tested the voice only with a fake microphone and voice.
 - In a follow-up, changed the prompt so that a mere search does not change the cart, with tests but without a Gemini run.
 - In a second follow-up, read the saved full run and found the causes of the four failures, limited the lookups for one message in code, corrected the language rule, and reran 11 intents and then one, with 76 Gemini requests in total. The planner agent wrote and reviewed the plan.
