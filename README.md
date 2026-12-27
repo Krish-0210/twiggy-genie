@@ -2095,6 +2095,10 @@ On 27 December 2026, at the new address https://twiggy.krishjain.in, a short che
 
 ## AI usage log
 
+### My review
+
+I wrote the requirements, made the product decisions and reviewed the work after it was built. I tested the app by hand, locally and on the live site: sign up, log in, chat, ordering, cancelling and voice. On 27 December I read this whole README and went through the main code files again: checkout.ts, gate.ts, answers.ts, auto-send.ts, alternatives.ts, scripts/eval.ts, the Dockerfile, docker-compose.prod.yml and deploy.sh. The stages below say what the AI did and what I did.
+
 ### Stage 1
 
 Stage 1 (setup, database, auth, restaurant search) was built with AI coding tools under my direction and review.
@@ -2282,11 +2286,10 @@ Stage 5 (the screens, the landing page with its 3D pot, and the browser test) wa
 **What I did**
 
 - Wrote the brief for the stage: the screens and the landing page, the design system, the safety rules (plain text only, no descriptions, keys on the server, ordering rules only in the backend) and the checks.
-- Decided to have it built without reviewing the plan first.
 
 ### Stage 5B
 
-Stage 5B was asked for in one brief: three fixes in the chat (a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign), then a landing page that moves more (an opening, text that enters and leaves with the scroll, a bolder pot, moving rows, a brass line through the tools, and HUNGRY? as plucked strings with a tune that is off by default). It was built with the same tools. I did not review the plan first, and nothing was pushed or deployed.
+Stage 5B was asked for in one brief: three fixes in the chat (a clear "no" closes the bill, Confirm applies only to the bill on the screen, and prices on the screens show the rupee sign), then a landing page that moves more (an opening, text that enters and leaves with the scroll, a bolder pot, moving rows, a brass line through the tools, and HUNGRY? as plucked strings with a tune that is off by default). It was built with the same tools. Nothing was pushed or deployed.
 
 **Tools used**
 
@@ -2313,7 +2316,6 @@ Stage 5B was asked for in one brief: three fixes in the chat (a clear "no" close
 **What I did**
 
 - Wrote the brief: the three fixes and their tests, the opening, the scroll effects, the text animation, the ending as strings with a tune, the small touches in the app, and the rules for reduced motion, speed and layout.
-- Decided to have it built without reviewing the plan first.
 
 ### Stage 5C
 
