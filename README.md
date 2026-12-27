@@ -1772,7 +1772,7 @@ The runs in this part used `gemini-3.5-flash-lite`, on 27 December 2026 (India t
 
 **Weak passes in the baseline:** intent 40 offered a dish that no tool result had ("chicken fried rice"). Intents 6, 10, 17, 31 and 38 offered only another cuisine or restaurant in the first reply, and no dish. Of these, only 31 and 40 were run again after the fix.
 
-**Before and after the fix.** `after` reran 8 intents, chosen before the change: the 3 that failed (20, 32, 34) and 5 that passed (3, 15, 29, 31, 40). They were chosen because of failures, so 7 of 8 is **not** a success rate for the whole set. There is no second run of all 40: it did not fit in the 350 requests allowed. The table is the output of `npm run -s eval -- --compare baseline after`:
+**Before and after the fix.** `after` reran 8 intents, chosen before the change: the 3 that failed (20, 32, 34) and 5 that passed (3, 15, 29, 31, 40). They were chosen because of failures, so 7 of 8 is **not** a success rate for the whole set. There was no second run of all 40 at that time: it did not fit in the 350 requests allowed. The table is the output of `npm run -s eval -- --compare baseline after`:
 
 | Measure | baseline | after |
 | --- | --- | --- |
@@ -1816,6 +1816,8 @@ The full run `stage8` used all 40 intents, on commit 63d06fd, with `gemini-3.5-f
 | Cost (per intent) | $0.5243 ($0.0131) |
 | Model requests | 239 |
 
+The cost is slightly too low, because 9 requests gave no token counts.
+
 Four intents failed:
 
 | Intent | What happened | Cause |
@@ -1826,6 +1828,8 @@ Four intents failed:
 | 38 | Message 1: "Every Chinese dish has soy, but we have Veg Dum Biryani (Combo) for Rs 343 from Chaat Corner 44, Dabeli for Rs 204 from Spice Point 50, and Sprouts Chaat (Special) for Rs 483 from Tadka Co 86. Which one would you like?" It was honest, in time, and added nothing. | The checker is wrong. It looks for "contains soy", and the reply says "has soy". |
 
 All four count as failed. The checker was **not** changed, also not for 20 and 38. A code check that refuses adding a near match was not built, because in none of the four failures did Genie add a substitute without first saying that nothing matched.
+
+**A possible side effect, seen in intent 1 and not fixed:** after the rule that a mere search leaves the cart alone, Genie also asked first for "order something spicy under 300 ...". In the baseline it chose a dish and showed the bill at once. Intent 2 also asked first, but there the search for "light" had found only near matches. Both intents still passed.
 
 ### The partial run after the fix
 
