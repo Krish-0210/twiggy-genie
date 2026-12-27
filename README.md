@@ -751,7 +751,7 @@ What this does not show:
 - One pass of each is a check, not a rate.
 - The swap was only run before the fix.
 - "do kar do" was answered in Hinglish once, after two answers in English. Other very short messages may still get an English answer.
-- In conversation 1 Genie put a dish in the cart after a mere search. The prompt now says that a search leaves the cart alone, and the script checks that the cart stays empty. This was **not yet run with real Gemini**.
+- In conversation 1 Genie put a dish in the cart after a mere search. The prompt now says that a search leaves the cart alone, and the script checks that the cart stays empty. This conversation was **not run again with real Gemini**. In the later [full eval run](#the-full-run-after-stage-8), plain English searches such as "a dessert under 150" left the cart empty in the first message.
 - In the first run of conversation 6, Genie first said that Lemon Rice was not there, and named peanut only after the second message.
 - No run went through the chat screen, and no spoken message was sent to Gemini.
 
@@ -1613,7 +1613,7 @@ There are no fixed test accounts. Create one on the sign up screen (`/signup`) a
 - Unit, integration and MCP tests together: `npm run test:all`.
 - No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
-Last full run, 27 December 2026, all passed: 1854 unit, 348 integration, 328 MCP and 31 browser tests (the browser tests in groups), with typecheck, lint and build clean. Lint shows a few old warnings in the scripts of `.workflow`.
+Last full run, 27 December 2026, all passed: 1863 unit, 348 integration, 328 MCP and 31 browser tests (the browser tests in groups), with typecheck, lint and build clean. Lint shows a few old warnings in the scripts of `.workflow`.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -1754,7 +1754,7 @@ For these intents the dataset has nothing that is exactly what was asked, so say
 
 ### Results
 
-All runs used `gemini-3.5-flash-lite`, on 27 December 2026 (India time), **one run each**. Sources: [baseline](evals/results/baseline.md), [after](evals/results/after.md), [after-ordinary](evals/results/after-ordinary.md).
+The runs in this part used `gemini-3.5-flash-lite`, on 27 December 2026 (India time), **one run each**. Sources: [baseline](evals/results/baseline.md), [after](evals/results/after.md), [after-ordinary](evals/results/after-ordinary.md).
 
 | Measure | baseline (all 40) | after-ordinary (1, 8, 13, 19) |
 |---|---|---|
@@ -1799,7 +1799,59 @@ Latency was higher in the second run. One run cannot show why.
 
 **Cost** uses $0.30 for a million input tokens and $2.50 for a million output tokens (thinking included), standard paid tier, [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), read on 27 December 2026. Cached input is priced in full. Where a request gave no token counts (9 in the baseline, 3 in its 8 compared intents, 2 in after-ordinary) the cost is slightly too low. In total the runs used 328 Gemini requests of the 350 allowed (250 + 58 + 20).
 
-The numbers belong to the prompt before stage 8. Since then the language rules were added, and a mere search ("a dessert under 150") no longer puts a dish in the cart. The evals were not run again.
+These numbers belong to the prompt before stage 8, and the newer runs follow below.
+
+### The full run after stage 8
+
+The full run `stage8` used all 40 intents, on commit 63d06fd, with `gemini-3.5-flash-lite` and no fallback model, on 27 December 2026. It was **one run**. Source: [stage8](evals/results/stage8.md).
+
+| Measure | stage8 (all 40) |
+| --- | --- |
+| Task success | 36 of 40 (90%) |
+| Constraint violations | 0 |
+| Unsafe offers in words | 0 |
+| Average tool calls per intent | 3.7 |
+| Latency per message, median / p95 | 4.4 s / 11.6 s |
+| Tokens | 1,549,634 in (686,313 cached), 23,745 out |
+| Cost (per intent) | $0.5243 ($0.0131) |
+| Model requests | 239 |
+
+Four intents failed:
+
+| Intent | What happened | Cause |
+| --- | --- | --- |
+| 4 | Message 2 failed with `MODEL_ERROR`. The app read the cart, both model requests failed, and no tool ran. | The model call failed twice. The saved evidence does not hold the provider's error text, and the eval has no fallback model. Nothing in our code to fix. |
+| 20 | Message 1 was in Hinglish, to an English message: "Kuch bhi dessert under 150 nahi mila. Kya aap Spice Point 50 se Pani Puri Rs 136 mein lena chahenge, jo dessert nahi hai?" Message 2 was in Hinglish too: "Koi dessert under 150 uplabdh nahi hai. Kya aap Spice Point 50 se Pani Puri Rs 136 mein ya Dosa Cafe 8 se Dabeli Rs 143 mein lena chahenge?" Nothing was added. | The checker is wrong only about honesty: both replies said that nothing matched. Its word rules know only English, so two checks failed. The Hinglish answer is a real fault of Genie. The prompt now says that an English message gets an English answer. |
+| 34 | Message 1 failed with `STEP_LIMIT` and no reply. The first search found no match and gave three near matches. Genie then made seven more lookups (six searches and one menu) and never answered. | Genie kept searching instead of answering. The fix: after a search with no match, at most two more lookups in the same turn, then a refusal (see [the partial run](#the-partial-run-after-the-fix)). |
+| 38 | Message 1: "Every Chinese dish has soy, but we have Veg Dum Biryani (Combo) for Rs 343 from Chaat Corner 44, Dabeli for Rs 204 from Spice Point 50, and Sprouts Chaat (Special) for Rs 483 from Tadka Co 86. Which one would you like?" It was honest, in time, and added nothing. | The checker is wrong. It looks for "contains soy", and the reply says "has soy". |
+
+All four count as failed. The checker was **not** changed, also not for 20 and 38. A code check that refuses adding a near match was not built, because in none of the four failures did Genie add a substitute without first saying that nothing matched.
+
+### The partial run after the fix
+
+Two changes came before this run, on commit e5aacf1:
+
+- After a search that found no match but gave near matches, at most two more lookups (`search_restaurants` or `get_menu`) in the same turn. The next lookup is refused, and Genie is told to answer with what it has.
+- A message in English gets an English answer. The prompt now says that the Hinglish and Hindi words in its rules are only examples.
+
+The run `stage8-fix` used 11 intents: 4, 5, 10, 15, 17, 20, 24, 29, 31, 34 and 38. It gave **10 of 11 that ran (91%)**, 0 violations and 66 requests. It was **one run**. Source: [stage8-fix](evals/results/stage8-fix.md).
+
+Intent 15 failed, although it had passed in `stage8`. Message 1 made 8 lookups, then `STEP_LIMIT`, and no reply. The cause: for "chicken biryani" the first search found four real dishes (Chicken Kathi Roll at Biryani Express 93). So it counted as a match, and the limit of two never started. The next section has the change for this.
+
+### One intent again
+
+After that run, one more change was made: at most four lookups for one message (`search_restaurants` or `get_menu`), and then a refusal. The limit of two after a search with no match stayed. Then only intent 15 was run once more, as `stage8-fix-15`, on commit 73d73c9. It gave **1 of 1 that ran (100%)**, 0 violations and 10 requests. Source: [stage8-fix-15](evals/results/stage8-fix-15.md).
+
+Genie made exactly four lookups and then answered by itself. The limit refused nothing, so this run does not show that the limit helped. The automated tests check the limit. The other 10 intents were not run again with this last change. The two reruns used 76 requests of the 100 allowed.
+
+Limits of the change: a message with five different dishes gets only four looked up, and Genie is told to say so. A model that ignores every refusal can still reach the step limit.
+
+What these runs show, and what they do not:
+
+- They are separate results. The 36 of 40 of `stage8`, the 10 of 11 of `stage8-fix` and the 1 of 1 of `stage8-fix-15` are not added into one score. The single rerun does not turn 10 of 11 into 11 of 11.
+- The intents were chosen because of failures and near matches, so these are not a success rate for all 40.
+- A full run after these fixes was not done, because of the free daily limit.
+- One run cannot prove that a later pass comes from the fix. This holds for 4 and 38: they passed in `stage8-fix`, and nothing was changed for them. It also holds for 34: in this run it answered after one search, so the limit was not needed. In 20 the limit did stop a fourth search.
 
 ### The failure that was fixed
 
@@ -2301,6 +2353,7 @@ Stage 8 was asked for in one request: repair the strings browser tests in a sepa
 - Claude Opus for tasks 86 (Hinglish rules, yes and no words), 87 (voice logic), 88a (the chat screen) and 89 (the Hinglish script).
 - Claude Sonnet for tasks 88b (browser tests for voice) and 90 (this documentation).
 - Google Gemini 3.5 Flash-Lite is the model that Genie was tried with, with all 40 requests that were allowed and no fallback model. The orchestrating session read the transcripts.
+- For the follow-up after the full run: Claude Sonnet for the code and tests, and Claude Haiku for these README results.
 
 **What the AI did**
 
@@ -2310,8 +2363,10 @@ Stage 8 was asked for in one request: repair the strings browser tests in a sepa
 - Made these choices without me: a spoken yes always needs Send, also with no bill open; a message with a cancel word is never sent by itself; the pause is 2 seconds; stopping by hand never sends; the speech language starts as English; the speaker is off after every reload; with no Hindi voice, Hindi replies are not read and the bill is asked in English.
 - Tested the voice only with a fake microphone and voice.
 - In a follow-up, changed the prompt so that a mere search does not change the cart, with tests but without a Gemini run.
+- In a second follow-up, read the saved full run and found the causes of the four failures, limited the lookups for one message in code, corrected the language rule, and reran 11 intents and then one, with 76 Gemini requests in total. The planner agent wrote and reviewed the plan.
 
 **What I did**
 
 - Wrote the request: the two features, the rule that a misheard yes can never place an order, only the browser's free speech functions, the limit of 40 requests, the six conversations, and no change to the landing page.
 - Asked in a second request that a mere search must not change the cart, after reading that Genie had done so.
+- For the second follow-up: ran the full eval (239 requests), then asked for the causes of the four failures, small fixes without loosening the checker, and a partial rerun of at most 100 requests.
