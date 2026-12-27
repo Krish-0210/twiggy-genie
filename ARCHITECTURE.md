@@ -513,7 +513,7 @@ microphone --> browser recogniser --> words in the box --> may it go by itself? 
 - The countdown of the preview uses the browser's clock. The server still refuses an expired id.
 - The order list shows the last 20 orders.
 - On a simple graphics chip the opening reaches 60 frames a second on average, not steadily (see the [README](README.md#the-screens)). Real phones were not tried.
-- Nobody has listened to the sound of the strings; its level was checked in numbers. Real phones, Safari and Firefox were not tried, and a tab in the background was only simulated in the tests.
+- The sound of the strings was listened to only in Chrome; its level was checked in numbers. Real phones, Safari and Firefox were not tried, and a tab in the background was only simulated in the tests.
 
 ## Deployment
 
