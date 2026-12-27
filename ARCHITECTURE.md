@@ -439,7 +439,15 @@ microphone --> browser recogniser --> words in the box --> may it go by itself? 
 
 ### Orders
 
-`polling.ts` asks `GET /api/orders/{id}` about every 10 seconds, one request at a time, pauses in a hidden tab, gives up on one request after 15 seconds and stops at DELIVERED or CANCELLED. The status always comes from the server, and Cancel is offered only when `can_cancel` is true. The server pushes nothing: the order card in the chat shows the order as it was when Genie answered, and links to this page.
+`polling.ts` asks `GET /api/orders/{id}` about every 10 seconds, one request at a time, pauses in a hidden tab, gives up on one request after 15 seconds and stops at DELIVERED or CANCELLED. The status always comes from the server, and Cancel is offered only when `can_cancel` is true. Nothing is pushed to these pages.
+
+The order card in the chat is pushed to, over `GET /api/orders/{id}/events` (`src/server/http/order-events.ts`):
+
+- **The server looks, the browser listens.** The stage is worked out from the clock, so there is no change to subscribe to. Each stream reads the order every 3 seconds with a short query, one at a time, and sends it when the status changed. Between two checks it holds no database connection. Every check also looks at the token, so a log out ends the stream.
+- **Nothing stays behind.** All ends (last state, 10 minutes, disconnect, error, server stop) go through one `release()`, which clears both timers and frees the place of the user (at most 3 streams each, counted in memory). On `SIGTERM` all streams are closed, because Next waits for open connections before it stops.
+- **One stream for each chat** (`live-orders.ts`, `use-live-orders.ts`). It follows the newest order that is not finished. After a reload an old card can still say "Order placed"; its stream sends the last state at once and ends, and then the next unfinished order is asked. The saved turns are not changed, so what Genie remembers stays the same.
+- **The furthest stage wins**, from the stream or from a later answer of Genie, because an order only moves forward. All cards of one order show the same stage.
+- **Lost connection.** `EventSource` connects again by itself. When the server refuses (a proxy error during a release counts too), it gives up: the card keeps the last stage without "Live" until the chat is opened again.
 
 ### The landing page
 
@@ -541,7 +549,7 @@ flowchart LR
 
 - **Two images from one `Dockerfile`.** `app` holds Next's standalone server and static files. `migrate` holds one bundled file (`release.cjs`), the SQL migrations and the data, without `node_modules`. Both run as the user `node`. `.dockerignore` is an allow list, so a new secret file cannot get into an image by accident.
 - **The server never builds.** It has 2 GB of memory, and a Next build can use more than is free. GitHub Actions builds for linux/amd64 and pushes to GHCR with the built-in `GITHUB_TOKEN`, tagged with the commit and `latest`.
-- **Caddy is the only public entry.** It gets certificates by itself for every name in `SITE_ADDRESSES`. The app publishes no port. Streams (`/api/chat`, `/mcp`) are passed on at once (`flush_interval -1`).
+- **Caddy is the only public entry.** It gets certificates by itself for every name in `SITE_ADDRESSES`. The app publishes no port. Streams (`/api/chat`, `/api/orders/{id}/events`, `/mcp`) are passed on at once (`flush_interval -1`).
 - **Why the client address can be trusted.** Caddy **overwrites** `X-Forwarded-For` with the address of the connection, and the app can only be reached through Caddy. So a header sent by a client never reaches the log in limiter or the eval token limiter. Without Caddy, Next fills the header from the connection, but only when a client sent none.
 - **Database SSL.** The images hold AWS's RDS CA bundle and set `DATABASE_CA_FILE`. The app and `migrate` then require SSL, check the certificate chain and compare the host name, so the URL must use the RDS endpoint name. `sslmode` and other ssl parameters in the URL are refused, because they could switch the check off. Local development sets no CA file and uses no SSL.
 - **Start-up check.** `src/server/startup.ts`, called from `instrumentation.ts`, names every missing or broken setting and exits. Only names are printed.

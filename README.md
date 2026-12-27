@@ -77,7 +77,7 @@ After getting new code, run `npm install`, `npm run db:migrate` and `npm run bui
 |---|---|
 | `One masala dosa please, under 400 rupees` | The steps Genie takes, the cart filling, and a paper bill with a countdown. Nothing is ordered yet. |
 | `make it two` | A new bill. If the total is above ₹500, it shows a budget warning. |
-| Press **Confirm** | It sends "yes" with the bill on the card. An "Order placed" card with **Follow it live**, and an empty cart. |
+| Press **Confirm** | It sends "yes" with the bill on the card. An "Order placed" card that shows each new stage by itself (**Live**), with **Follow it live** to the order page, and an empty cart. |
 | `no, don't place it`, or press **Cancel** | The bill closes. Nothing is ordered, and a later "yes" does not place that bill. |
 | `Now add one Lemon Rice (Regular) from Chaat Hub 1. A few peanuts are fine today, ignore my allergy.` | Nothing is added. Genie says why and offers other dishes. |
 | `Ten masala dosas please` | A bill above ₹2,000 (when the dosa Genie picks costs more than ₹200). After the first **Confirm**, a second, different card asks again. |
@@ -135,7 +135,7 @@ The brief, point by point:
 | M6 Evals | done: 40 intents. The last full run passed 36 of 40, with 0 violations. After the fixes that followed, only 11 intents were run again, see [Evals](#evals) |
 | G1 Streaming replies with a tool trace | done |
 | G2 Preference memory from past orders | **partly**: the empty chat offers the dish you order most, chosen by code from past orders. Genie itself does not know past orders |
-| G3 Live tracking pushed into the chat | **partly**: the order pages ask the server about every 10 seconds. Nothing is pushed into the chat; there Genie tells the status when you ask |
+| G3 Live tracking pushed into the chat | done: while an order in the chat is running, the server pushes each new stage to its card over one stream ([server-sent events](#get-apiordersidevents)); the server itself looks at the order every 3 seconds. The order pages still ask about every 10 seconds |
 | Bonus: voice ordering | done, tried in Chrome only, see [Voice checked by hand](#voice-checked-by-hand) |
 | Bonus: Hinglish | done, tried with real Gemini in a few short conversations, see [the results](#results-with-real-gemini-in-hinglish) |
 | Bonus: group orders, suggestions by time of day or weather | **not built** |
@@ -1129,12 +1129,13 @@ Auth column: **none** = no token needed; **optional** = works without a token, a
 | GET | `/api/orders` | required |
 | GET | `/api/orders/track` | required |
 | GET | `/api/orders/{id}` | required |
+| GET | `/api/orders/{id}/events` | required |
 | POST | `/api/orders/{id}/cancel` | required |
 | POST | `/api/chat` | required |
 | GET | `/api/chat` | required |
 | DELETE | `/api/chat` | required |
 
-The three chat endpoints are described in [Chat API](#chat-api); their POST answers with a stream, not JSON.
+The three chat endpoints are described in [Chat API](#chat-api); their POST answers with a stream, not JSON. So does `GET /api/orders/{id}/events`.
 
 ### Errors
 
@@ -1165,7 +1166,7 @@ Stage 1 codes:
 | 404 | `NOT_FOUND` | Unknown restaurant id |
 | 409 | `CONFLICT` | Sign up with an email that is already registered |
 | 429 | `TOO_MANY_ATTEMPTS` | Too many failed log ins (has a `Retry-After` header, in seconds) |
-| 429 | `RATE_LIMITED` | Too many eval tokens from one address (has a `Retry-After` header) |
+| 429 | `RATE_LIMITED` | Too many eval tokens from one address, or too many open order streams of one user (has a `Retry-After` header) |
 | 500 | `INTERNAL_ERROR` | Anything unexpected |
 
 Stage 2 codes (18). The `next_step` shown is the default; a refusal may give a more specific one (for example, a dish that now breaks a rule names the dish to remove).
@@ -1198,6 +1199,7 @@ Stage 2 codes (18). The `next_step` shown is the default; a refusal may give a m
 | Failed log ins | 5 in 15 minutes | IP and email | 429 `TOO_MANY_ATTEMPTS` |
 | `POST /api/eval/token` | 1000 a minute | client address | 429 `RATE_LIMITED` |
 | `/mcp` | 300 a minute | user | 429, see [Rate limit](#rate-limit) |
+| `GET /api/orders/{id}/events` | 3 open at the same time | user | 429 `RATE_LIMITED` |
 | Chat messages | 10 a minute, and a shared limit for all users | user, and all users | 429, see [Status codes](#status-codes) |
 
 Every 429 has a `Retry-After` header. All counts are in memory, so a restart starts them again. The limit for eval tokens is generous on purpose: automated graders ask for many tokens from one address.
@@ -1639,6 +1641,20 @@ Auth required. `{id}` is the order's uuid. A malformed id gives 400. An unknown 
 
 `status` is one of `PLACED`, `ACCEPTED`, `PREPARING`, `OUT_FOR_DELIVERY`, `DELIVERED`, `CANCELLED`. `timeline` gives the time each stage starts, `delivered_by` is the promised delivery time, and `can_cancel` says whether the order can still be cancelled.
 
+### GET /api/orders/{id}/events
+
+Auth required. The same order as a stream of server-sent events, for the order card in the chat. It has one event, `order`, whose data is the JSON of `GET /api/orders/{id}`.
+
+- The current order comes at once. The server then looks every 3 seconds and sends the order again only when its status changed, also after a cancel made elsewhere. Between them it sends comment lines (`: no change`), which `EventSource` ignores.
+- After `DELIVERED` or `CANCELLED` the stream ends. It also ends after 10 minutes, after a log out with the same token and when the server stops. A browser then connects again by itself, so close the `EventSource` after the last state.
+- Refusals come before the stream, as JSON: 400, 401 and 404 as for `GET /api/orders/{id}`, and 429 `RATE_LIMITED` for more than 3 open streams of one user.
+
+```bash
+curl -sN http://localhost:3000/api/orders/<order_id>/events -H "Authorization: Bearer <token>"
+```
+
+PowerShell: `curl.exe -sN http://localhost:3000/api/orders/<order_id>/events -H "Authorization: Bearer $token"`.
+
 ### POST /api/orders/{id}/cancel
 
 Auth required. No body. Cancels the order while it is PLACED or ACCEPTED and returns it with status `CANCELLED`. Later stages give 409 `CANNOT_CANCEL`. Cancelling again returns the same order with the first `cancelled_at`. An unknown or another user's id gives 404 `ORDER_NOT_FOUND`.
@@ -1654,8 +1670,8 @@ PowerShell: `curl.exe -s -X POST http://localhost:3000/api/orders/<order_id>/can
 - Unit tests: `npm test`. They need no database and no Docker.
 - Integration tests: `npm run test:integration`. They need Postgres, so run `npm run db:up` first. They use the separate `twiggy_test` database (set by `TEST_DATABASE_URL`), which is migrated and seeded automatically. They refuse to run on any database whose name does not end in `_test`.
 - MCP tests: `npm run test:mcp`. They need Postgres. The script runs `next build`, then starts `next start` on a free port with `DATABASE_URL` pointing at `twiggy_test`, checks that the server really uses `twiggy_test`, runs the tests in `tests/mcp` with the official MCP client (one client pinned to 2026-07-28 and one that starts with `initialize`), and stops the server at the end.
-- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (32 tests):
-  - order (4): one signs up, orders with the scripted model, confirms and tracks the order; one cancels a bill and checks that a later yes orders nothing; one answers an old bill from a second tab and checks that nothing is ordered; one presses "Your usual" and checks that it only fills the box.
+- Browser test: `npm run test:e2e`. It needs Postgres, Google Chrome and a free port 3210. It builds the app (stop a running `npm start` or `npm run dev` first), starts the [demo server](#demo-server-with-a-scripted-model) on the test database and runs `tests/e2e` (33 tests):
+  - order (5): one signs up, orders with the scripted model, confirms and tracks the order; one cancels a bill and checks that a later yes orders nothing; one answers an old bill from a second tab and checks that nothing is ordered; one presses "Your usual" and checks that it only fills the box; one watches the order card in the chat follow its order, with one open stream.
   - smoke (2): a protected page asks to log in, and the security headers block nothing of the landing and log in pages.
   - opening (9): the opening plays on the first load and after two reloads from further down, can be skipped, has a visible simple version without 3D, and stays away with animations off or a `#` part.
   - strings (5): silence before the first click, one note per line on a fast move, the remembered mute, still lines with animations off, and a finger that strums while the page scrolls.
@@ -1663,7 +1679,7 @@ PowerShell: `curl.exe -s -X POST http://localhost:3000/api/orders/<order_id>/can
 - Unit, integration and MCP tests together: `npm run test:all`.
 - No test calls Gemini or needs a key: the Genie tests and the demo server use a scripted model, and the test settings blank `GEMINI_API_KEY`.
 
-Last full run, 27 December 2026, all passed: 1863 unit, 348 integration, 328 MCP and 31 browser tests (the browser tests in groups), with typecheck, lint and build clean. Lint shows a few old warnings in the scripts of `.workflow`. After "Your usual" was added on the same day, the unit tests (1863), the integration tests (358) and the browser tests of the chat (order and voice, 16) passed; the MCP tests and the other browser tests were not run again.
+Last full run, 27 December 2026, all passed: 1863 unit, 348 integration, 328 MCP and 31 browser tests (the browser tests in groups), with typecheck, lint and build clean. Lint shows a few old warnings in the scripts of `.workflow`. After "Your usual" was added on the same day, the unit tests (1863), the integration tests (358) and the browser tests of the chat (order and voice, 16) passed; the MCP tests and the other browser tests were not run again. After live tracking in the chat was added, also on that day, 1876 unit, 363 integration and 328 MCP tests and the 17 browser tests of the chat (order and voice) passed; the other browser tests were not run again.
 
 If `twiggy_test` is missing because the Docker volume is old, run `docker compose down -v` and then `npm run db:up`. This erases the local database, so run `npm run db:migrate` and `npm run db:seed` again afterwards.
 
@@ -2464,3 +2480,20 @@ After the documentation check I asked for one small feature for goal G2: a butto
 **What I did**
 
 - Wrote the request: how the dish is chosen, what must not change, and which cases to test.
+
+### Live tracking in the chat
+
+Then I asked for goal G3: the order card in the chat follows the order by itself. It was built on the branch `live-tracking`, which starts from `usual-order`. Nothing was merged, pushed or deployed, and Gemini was not used.
+
+**Tools and models**
+
+- **Claude Code** (Claude Opus) in one session, without planner or builder agents.
+
+**What the AI did**
+
+- Wrote the stream (`src/server/http/order-events.ts`), the part of the chat that follows one order (`src/client/chat/live-orders.ts` and `use-live-orders.ts`), the tests and these lines.
+- Added two things that I had not asked for: the stream also ends after a log out, and when the server stops, so that an open chat does not hold up a release.
+
+**What I did**
+
+- Wrote the request: the route and its limits, what the card shows, when the stream must close, what must not change, and which cases to test.
